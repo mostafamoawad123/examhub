@@ -10,6 +10,7 @@ type Me = { id: string; role: 'admin' | 'teacher' | 'student'; name: string; tea
 type Stage = { id: string; name: string; stage: string | null };
 type Classroom = { id: string; name: string; grade_level_id: string | null; subject_id: string | null; classroom_students: { count: number }[] };
 type Student = { id: string; name: string; student_profiles: { student_code: string; classroom_id: string | null }[] };
+type Subject = { id: string; name: string; grade_level_id: string | null };
 type ExamRow = { id: string; title: string; status: string; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null; exam_questions: { count: number }[]; exam_attempts: { count: number }[] };
 type ExamLite = { id: string; title: string; description: string | null; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null };
 type AttemptQ = { id: string; sort_order: number; type: string; text_snapshot: string; options_snapshot: { id: string; text: string }[]; marks: number };
@@ -171,18 +172,23 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [newCode, setNewCode] = useState<{ name: string; code: string } | null>(null);
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [avg, setAvg] = useState<Record<string, { n: number; sum: number }>>({});
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subName, setSubName] = useState('');
+  const [classSubjectId, setClassSubjectId] = useState('');
 
   useEffect(() => { void refresh(); }, []);
 
   async function refresh() {
-    const [s, c, users, profs, ex, res] = await Promise.all([
+    const [s, c, users, profs, ex, res, sb] = await Promise.all([
       supabase.from('grade_levels').select('id, name, stage').order('sort_order'),
       supabase.from('classrooms').select('id, name, grade_level_id, subject_id, classroom_students(count)').order('created_at', { ascending: false }),
       supabase.from('users').select('id, name').eq('role', 'student').order('created_at', { ascending: false }),
       supabase.from('student_profiles').select('user_id, student_code, classroom_id'),
       supabase.from('exams').select('id, title, status, duration_minutes, total_marks, starts_at, ends_at, exam_questions(count), exam_attempts(count)').eq('teacher_id', me.id).order('created_at', { ascending: false }),
       supabase.from('exam_results').select('exam_id, percentage').eq('teacher_id', me.id),
+      supabase.from('subjects').select('id, name, grade_level_id').order('name'),
     ]);
+    setSubjects((sb.data as Subject[]) ?? []);
     setExams((ex.data as unknown as ExamRow[]) ?? []);
     const agg: Record<string, { n: number; sum: number }> = {};
     for (const r of (res.data as { exam_id: string; percentage: number | null }[]) ?? []) {
@@ -205,7 +211,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     if (!name.trim()) return;
     setBusy(true); setError('');
     const { error } = await supabase.rpc('teacher_create_classroom', {
-      p_name: name.trim(), p_subject_id: null, p_grade_level_id: stageId || null, p_academic_year: '2026/2027',
+      p_name: name.trim(), p_subject_id: classSubjectId || null, p_grade_level_id: stageId || null, p_academic_year: '2026/2027',
     });
     if (error) setError('الفصل ماتعملش. جرّب تاني.');
     else { setName(''); await refresh(); }
@@ -246,6 +252,13 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
               <label className="label">الصف الدراسي</label>
               <select className="field" value={stageId} onChange={(e) => setStageId(e.target.value)}>
                 {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label">المادة</label>
+              <select className="field" value={classSubjectId} onChange={(e) => setClassSubjectId(e.target.value)}>
+                <option value="">— بدون —</option>
+                {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </div>
             {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
@@ -304,7 +317,39 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         )}
       </section>
 
-      <ExamBuilder stages={stages} classes={classes} onCreated={refresh} />
+      <section className="card" style={{ marginTop: 16, padding: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>المواد</h2>
+          <span style={{ fontSize: 12.5, color: '#8a90a2' }}>المادة بتتربط بالفصل والامتحان</span>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end' }}>
+          <div style={{ flex: '1 1 220px' }}>
+            <label className="label">اسم المادة</label>
+            <input className="field" value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="مثال: رياضيات" />
+          </div>
+          <button type="button" className="btn btn-primary" style={{ height: 44, padding: '0 18px' }} disabled={!subName.trim()}
+            onClick={async () => {
+              const nm = subName.trim();
+              if (!nm) return;
+              const { error } = await supabase.rpc('teacher_create_subject', { p_name: nm, p_grade_level_id: stageId || null, p_code: null });
+              if (error) setError('المادة ماتضافتش. جرّب تاني.');
+              else { setSubName(''); await refresh(); }
+            }}>
+            إضافة مادة
+          </button>
+        </div>
+        {subjects.length === 0 ? (
+          <div style={{ color: '#8a90a2', fontSize: 14, padding: '12px 0 0' }}>مفيش مواد لسه. ضيف أول مادة.</div>
+        ) : (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+            {subjects.map((x) => (
+              <span key={x.id} className="pill" style={{ background: '#eef3fe', color: '#2f6fed', padding: '6px 12px' }}>{x.name}</span>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ExamBuilder stages={stages} classes={classes} subjects={subjects} onCreated={refresh} />
 
       <section className="card" style={{ marginTop: 16, padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
@@ -344,11 +389,15 @@ type BuilderQ = { text: string; type: string; marks: string; options: string[]; 
 
 const newQuestion = (): BuilderQ => ({ text: '', type: 'mcq', marks: '1', options: ['', '', '', ''], correct: 0, accepted: '' });
 
-function ExamBuilder({ stages, classes, onCreated }: { stages: Stage[]; classes: Classroom[]; onCreated: () => Promise<void> }) {
+function ExamBuilder({ stages, classes, subjects, onCreated }: { stages: Stage[]; classes: Classroom[]; subjects: Subject[]; onCreated: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [stageId, setStageId] = useState('');
   const [roomId, setRoomId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [attempts, setAttempts] = useState('1');
   const [duration, setDuration] = useState('45');
   const [pass, setPass] = useState('3');
   const [publish, setPublish] = useState(true);
@@ -378,6 +427,10 @@ function ExamBuilder({ stages, classes, onCreated }: { stages: Stage[]; classes:
     const { error } = await supabase.rpc('teacher_create_exam', {
       p_title: title.trim(), p_grade_level_id: stageId || null, p_classroom_id: roomId || null,
       p_duration: Number(duration) || 45, p_pass: Number(pass) || 0, p_questions: payload, p_publish: publish,
+      p_subject_id: subjectId || null,
+      p_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+      p_ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+      p_max_attempts: Math.max(1, Number(attempts) || 1),
     });
     setBusy(false);
     if (error) { setError('الامتحان ماتعملش: ' + error.message); return; }
@@ -432,7 +485,27 @@ function ExamBuilder({ stages, classes, onCreated }: { stages: Stage[]; classes:
           <label className="label">درجة النجاح</label>
           <input className="field" dir="ltr" value={pass} onChange={(e) => setPass(e.target.value)} />
         </div>
+        <div>
+          <label className="label">المادة</label>
+          <select className="field" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+            <option value="">— بدون —</option>
+            {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label">يبدأ في</label>
+          <input className="field" dir="ltr" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">ينتهي في</label>
+          <input className="field" dir="ltr" type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">عدد المحاولات</label>
+          <input className="field" dir="ltr" value={attempts} onChange={(e) => setAttempts(e.target.value)} />
+        </div>
       </div>
+      <div style={{ fontSize: 12, color: '#8a90a2', marginTop: 8 }}>لو سبت البداية والنهاية فاضيين، الامتحان بيفضل مفتوح. عدد المحاولات بيحدد الطالب يقدر يدخل كام مرة.</div>
 
       <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
         {qs.map((q, i) => (
