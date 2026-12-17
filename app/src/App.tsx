@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
+import { StudentSide } from './student-wired';
+import { ExamBuilder } from './exam-builder';
+import { QuestionBank, StudentsManagement } from './teacher-screens';
 
-const supabase = createClient(
+export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL as string,
   import.meta.env.VITE_SUPABASE_ANON_KEY as string,
 );
@@ -12,12 +15,13 @@ type Classroom = { id: string; name: string; grade_level_id: string | null; subj
 type Student = { id: string; name: string; student_profiles: { student_code: string; classroom_id: string | null }[] };
 type Subject = { id: string; name: string; grade_level_id: string | null };
 type ExamRow = { id: string; title: string; status: string; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null; exam_questions: { count: number }[]; exam_attempts: { count: number }[] };
-type ExamLite = { id: string; title: string; description: string | null; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null };
-type AttemptQ = { id: string; sort_order: number; type: string; text_snapshot: string; options_snapshot: { id: string; text: string }[]; marks: number };
+
+type Door = 'none' | 'student' | 'teacher';
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [door, setDoor] = useState<Door>('none');
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
@@ -35,10 +39,14 @@ export default function App() {
   }
 
   if (loading) return <Center>بنجهّز حسابك…</Center>;
-  if (!me) return <Login onDone={loadMe} />;
+  if (!me) {
+    if (door === 'student') return <StudentEntry onDone={loadMe} onBack={() => setDoor('none')} />;
+    if (door === 'teacher') return <TeacherEntry onDone={loadMe} onBack={() => setDoor('none')} />;
+    return <Landing onPick={setDoor} />;
+  }
   if (me.role === 'teacher') return <Teacher me={me} onOut={signOut(setMe)} />;
   if (me.role === 'admin') return <Admin me={me} onOut={signOut(setMe)} />;
-  return <Student me={me} onOut={signOut(setMe)} />;
+  return <StudentSide me={me} sb={supabase} onOut={signOut(setMe)} />;
 }
 
 const signOut = (setMe: (m: Me | null) => void) => async () => {
@@ -50,24 +58,59 @@ function Center({ children }: { children: React.ReactNode }) {
   return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}><div className="card" style={{ padding: 28, fontSize: 15 }}>{children}</div></div>;
 }
 
-function Login({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<'staff' | 'student'>('staff');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+function Brand() {
+  return (
+    <div style={{ textAlign: 'center', marginBottom: 26 }}>
+      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--color-navy-900)', letterSpacing: '.2px' }}>ExamHub</div>
+      <div style={{ color: '#5b6478', marginTop: 8, fontSize: 14.5 }}>منصة الامتحانات الإلكترونية</div>
+    </div>
+  );
+}
+
+function Landing({ onPick }: { onPick: (d: Door) => void }) {
+  const cards = [
+    { key: 'student' as const, title: 'أنا طالب', line: 'ادخل بكود الطالب اللي خدته من معلمك، وحلّ امتحاناتك وشوف درجاتك.', cta: 'دخول الطالب', icon: 'ط' },
+    { key: 'teacher' as const, title: 'أنا معلم', line: 'أنشئ امتحانات وأسئلة، تابع طلابك، واستلم نتائجهم أول ما يسلّموا.', cta: 'دخول المعلم', icon: 'م' },
+  ];
+  return (
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
+      <div style={{ width: '100%', maxWidth: 720 }}>
+        <Brand />
+        <div style={{ display: 'grid', gap: 14 }} className="doors">
+          {cards.map((c) => (
+            <div key={c.key} className="card" style={{ padding: 24, display: 'grid', gap: 12, alignContent: 'start' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ width: 44, height: 44, borderRadius: 12, background: '#eef3fe', color: '#2563eb', display: 'grid', placeItems: 'center', fontSize: 19, fontWeight: 700 }}>{c.icon}</div>
+                <div style={{ fontSize: 19, fontWeight: 700, color: 'var(--color-navy-900)' }}>{c.title}</div>
+              </div>
+              <div style={{ color: '#4a5568', fontSize: 14.5, lineHeight: 1.8, minHeight: 52 }}>{c.line}</div>
+              <button className="btn btn-primary" onClick={() => onPick(c.key)}>{c.cta}</button>
+            </div>
+          ))}
+        </div>
+        <div style={{ textAlign: 'center', color: '#8a90a2', fontSize: 12.5, marginTop: 18 }}>
+          مساحة الطالب ومساحة المعلم منفصلتين تمامًا. كل واحد بيدخل من بابه.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BackBar({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <button type="button" onClick={onBack}
+      style={{ background: 'none', border: 0, color: '#2563eb', fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}>
+      → {label}
+    </button>
+  );
+}
+
+function StudentEntry({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function submitStaff(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) { setError('الإيميل أو الباسورد مش صح.'); setBusy(false); return; }
-    await onDone();
-    setBusy(false);
-  }
-
-  async function submitStudent(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
     const clean = code.trim().toUpperCase();
@@ -84,7 +127,7 @@ function Login({ onDone }: { onDone: () => void }) {
     if (error) {
       await supabase.auth.signOut();
       setBusy(false);
-      setError(error.message.includes('not found') ? 'الكود مش موجود. راجع كودك مع المعلم.' : 'الدخول ماحصلش. جرّب تاني.');
+      setError(error.message.includes('not found') ? 'الكود مش موجود. راجع كودك مع معلمك.' : 'الدخول ماحصلش. جرّب تاني.');
       return;
     }
     await onDone();
@@ -92,74 +135,197 @@ function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
-      <div style={{ width: '100%', maxWidth: 400 }}>
-        <div style={{ textAlign: 'center', marginBottom: 22 }}>
-          <div style={{ fontSize: 30, fontWeight: 700, color: 'var(--color-navy-900)' }}>ExamHub</div>
-          <div style={{ color: '#5b6478', marginTop: 6, fontSize: 14 }}>منصة الامتحانات الإلكترونية</div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, background: '#eef1f6', padding: 4, borderRadius: 10, marginBottom: 12 }}>
-          {(['staff', 'student'] as const).map((m) => (
-            <button key={m} type="button" onClick={() => { setMode(m); setError(''); }}
-              style={{ flex: 1, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13.5,
-                background: mode === m ? '#fff' : 'transparent', color: mode === m ? 'var(--color-navy-900)' : '#5b6478',
-                fontWeight: mode === m ? 600 : 400, boxShadow: mode === m ? '0 1px 2px rgba(16,24,40,.08)' : 'none' }}>
-              {m === 'staff' ? 'معلم / مدير' : 'طالب'}
-            </button>
-          ))}
-        </div>
-
-        {mode === 'staff' ? (
-          <form onSubmit={submitStaff} className="card" style={{ padding: 24, display: 'grid', gap: 14 }}>
-            <div>
-              <label className="label">الإيميل</label>
-              <input className="field" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-            </div>
-            <div>
-              <label className="label">الباسورد</label>
-              <input className="field" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-            </div>
-            {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
-            <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
-          </form>
-        ) : (
-          <form onSubmit={submitStudent} className="card" style={{ padding: 24, display: 'grid', gap: 14 }}>
-            <div>
-              <label className="label">كود الطالب</label>
-              <input className="field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="A8A0D1" autoCapitalize="characters" />
-            </div>
-            {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
-            <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
-            <div style={{ fontSize: 12, color: '#8a90a2', textAlign: 'center' }}>الكود بيجي من معلمك. مفيش إيميل ولا باسورد.</div>
-          </form>
-        )}
-
-        <div style={{ textAlign: 'center', color: '#8a90a2', fontSize: 12.5, marginTop: 14 }}>
-          {mode === 'staff' ? 'المعلم والمدير بالإيميل. الطالب بكوده.' : 'الكود من معلمك. مفيش إيميل مطلوب.'}
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
+      <div style={{ width: '100%', maxWidth: 420 }}>
+        <BackBar label="رجوع" onBack={onBack} />
+        <Brand />
+        <form onSubmit={submit} className="card" style={{ padding: 24, display: 'grid', gap: 14 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-navy-900)' }}>دخول الطالب</div>
+          <div>
+            <label className="label" htmlFor="login-code">كود الطالب</label>
+            <input id="login-code" name="student-code" className="field" dir="ltr" value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: TEST01" autoCapitalize="characters" />
+          </div>
+          {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
+        </form>
+        <div style={{ textAlign: 'center', color: '#4a5568', fontSize: 13.5, marginTop: 16 }}>
+          الكود بيجي من معلمك، ومحتاج تكتبه مرة واحدة بس.
         </div>
       </div>
     </div>
   );
 }
 
-function Shell({ title, sub, onOut, children }: { title: string; sub: string; onOut: () => void; children: React.ReactNode }) {
+function TeacherEntry({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) { setError('الإيميل أو الباسورد مش صح.'); setBusy(false); return; }
+    await onDone();
+    setBusy(false);
+  }
+
   return (
-    <div style={{ minHeight: '100vh' }}>
-      <header style={{ background: 'var(--color-navy-800)', color: '#fff' }}>
-        <div style={{ maxWidth: 1040, margin: '0 auto', padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ fontWeight: 700, fontSize: 18 }}>ExamHub</div>
-          <div style={{ opacity: 0.7, fontSize: 13 }}>{title}</div>
-          <div style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 13, opacity: 0.85 }}>{sub}</span>
-            <button className="btn btn-ghost" style={{ height: 34 }} onClick={onOut}>خروج</button>
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
+      <div style={{ width: '100%', maxWidth: 420 }}>
+        <BackBar label="رجوع" onBack={onBack} />
+        <Brand />
+        <form onSubmit={submit} className="card" style={{ padding: 24, display: 'grid', gap: 14 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-navy-900)' }}>دخول المعلم</div>
+          <div>
+            <label className="label" htmlFor="login-email">الإيميل</label>
+            <input id="login-email" name="email" className="field" dir="ltr" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           </div>
+          <div>
+            <label className="label" htmlFor="login-password">الباسورد</label>
+            <input id="login-password" name="password" className="field" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          </div>
+          {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
+        </form>
+        <div style={{ textAlign: 'center', color: '#4a5568', fontSize: 13.5, marginTop: 16 }}>
+          دي مساحة المعلم. الطلاب بيدخلوا من باب الطالب.
         </div>
-      </header>
-      <main style={{ maxWidth: 1040, margin: '0 auto', padding: 20 }}>{children}</main>
+      </div>
     </div>
   );
 }
+
+const SHELL_CSS = `:root{--color-navy-900:#172b4d;--color-navy-800:#142b4a;--color-navy-700:#25466f;--color-blue-600:#2563eb;--color-blue-500:#8bb4ff;--color-mist:#f4f7fb;}
+body{background:#f4f7fb;color:#172b4d;}
+.card{border-color:#d3dfec !important;border-radius:14px !important;}
+.btn-primary{background:#2563eb !important;}
+/* app shell (kit 02): navy sidebar on the right, light content on the left */
+.shell { display: grid; grid-template-columns: minmax(0, 1fr) 260px; min-height: 100vh; }
+.shell-main { padding: 26px 28px 40px; min-width: 0; }
+.side { background: #142b4a; color: #cfe0f5; padding: 20px 16px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; }
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
+.side-brand b { color: #fff; font-size: 19px; letter-spacing: .2px; }
+.side-brand span { color: #8bb4ff; font-size: 11.5px; display: block; }
+.side-user { display: flex; align-items: center; gap: 10px; background: #1b3557; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.side-user .dot { width: 8px; height: 8px; border-radius: 999px; background: #16a36a; }
+.side-nav { display: flex; flex-direction: column; gap: 4px; }
+.side-item { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 10px; color: #cfe0f5; font-size: 14px; text-decoration: none; }
+.side-item.active { background: #25466f; color: #fff; font-weight: 600; }
+.side-item:hover { background: #1d3a5e; }
+.side-foot { margin-top: auto; }
+.topbar { display: none; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .side.open { display: flex; position: fixed; inset: 0 0 0 auto; width: 82%; max-width: 320px; z-index: 50; height: 100vh; box-shadow: -12px 0 32px rgba(15,28,58,.28); }
+  .topbar { display: flex; align-items: center; gap: 10px; background: #142b4a; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 40; }
+  .topbar button { background: #1b3557; color: #fff; border: 0; border-radius: 9px; width: 38px; height: 38px; font-size: 18px; }
+  .shell-main { padding: 14px 12px 28px; }
+  .scrim { position: fixed; inset: 0; background: rgba(11,20,38,.45); z-index: 45; }
+}
+
+@media (max-width: 640px) {
+  .field, .btn, input, select, textarea { font-size: 16px !important; }
+  .field, input, select { min-height: 46px; }
+  .btn { min-height: 46px; }
+  .label { font-size: 13px; }
+}
+
+/* question editor (kit 03) */
+.qtype-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.qtype { flex: 1 1 120px; height: 40px; border-radius: 10px; border: 1px solid #d3dfec; background: #fff; color: #172b4d; font: inherit; font-size: 13.5px; cursor: pointer; }
+.qtype.active { background: #eef4ff; border-color: #2563eb; color: #2563eb; font-weight: 700; }
+.qopt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.qopt { display: flex; align-items: center; gap: 8px; border: 1px solid #e5eaf1; border-radius: 10px; padding: 6px 8px; background: #fff; }
+.qopt.is-error { border-color: #e05252; box-shadow: 0 0 0 3px #fdecec; }
+.qopt-letter { width: 30px; height: 30px; border-radius: 8px; border: 1px solid #d3dfec; background: #f7f9fc; color: #5b6478; font: inherit; font-size: 12.5px; cursor: pointer; }
+.qopt-remove { width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: #8a90a2; font-size: 16px; cursor: pointer; }
+.qopt-remove:hover { background: #fdf4f4; color: #a02b2b; }
+.field.is-error { border-color: #e05252; box-shadow: 0 0 0 3px #fdecec; }
+.field::placeholder, input::placeholder, textarea::placeholder { color: #5b6478 !important; opacity: 1; }
+/* role doors on the landing screen */
+.doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .doors { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 640px) {
+  .qopt-grid { grid-template-columns: minmax(0, 1fr); }
+  .qtype { flex: 1 1 45%; }
+}
+
+.qbank-row, .student-row { display: flex; align-items: center; gap: 10px; border: 1px solid #e5eaf1; border-radius: 10px; padding: 10px 12px; flex-wrap: wrap; background: #fff; }
+.student-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; }
+.code-pill { font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 1px; background: #eef3fe; color: #2563eb; padding: 3px 8px; border-radius: 6px; }
+@media (max-width: 640px) {
+  .student-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .student-row .pill { justify-self: end; }
+}
+`;
+
+function Shell({ title, sub, onOut, children }: { title: string; sub: string; onOut: () => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const items = [
+    { label: 'الرئيسية', href: '#top' },
+    { label: 'الامتحانات', href: '#exams' },
+    { label: 'بنك الأسئلة', href: '#bank' },
+    { label: 'الطلاب', href: '#students' },
+    { label: 'الفصول', href: '#classes' },
+    { label: 'النتائج والتقارير', href: '#reports' },
+  ];
+  const nav = (
+    <div className="side-nav">
+      {items.map((it, i) => (
+        <a key={it.label} className={'side-item' + (i === 0 ? ' active' : '')} href={it.href} onClick={() => setOpen(false)}>
+          <span style={{ width: 6, height: 6, borderRadius: 999, background: i === 0 ? '#8bb4ff' : '#3f5f8a' }} />
+          {it.label}
+        </a>
+      ))}
+    </div>
+  );
+  return (
+    <div className="shell" id="top">
+      <style>{SHELL_CSS}</style>
+      <div>
+        <div className="topbar">
+          <button onClick={() => setOpen(true)} aria-label="القائمة">☰</button>
+          <div style={{ fontWeight: 700 }}>ExamHub</div>
+          <div style={{ fontSize: 12, opacity: 0.75, marginInlineStart: 4 }}>{title}</div>
+          <button style={{ marginInlineStart: 'auto', width: 'auto', padding: '0 12px' }} onClick={onOut}>خروج</button>
+        </div>
+        <main className="shell-main">{children}</main>
+      </div>
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <aside className={'side' + (open ? ' open' : '')}>
+        <div className="side-brand">
+          <div style={{ width: 34, height: 34, borderRadius: 10, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 800 }}>E</div>
+          <div>
+            <b>ExamHub</b>
+            <span>منصة الامتحانات الذكية</span>
+          </div>
+        </div>
+        <div className="side-user">
+          <div style={{ width: 32, height: 32, borderRadius: 999, background: '#2f5580', display: 'grid', placeItems: 'center', color: '#cfe0f5', fontWeight: 700, fontSize: 13 }}>
+            {sub.trim().charAt(0) || '؟'}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: '#fff', fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#9fc0e6' }}>
+              <span className="dot" /> متصل الآن
+            </div>
+          </div>
+        </div>
+        {nav}
+        <div className="side-foot">
+          <button className="side-item" style={{ width: '100%', background: 'transparent', border: 0, cursor: 'pointer' }} onClick={onOut}>خروج</button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 
 function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [stages, setStages] = useState<Stage[]>([]);
@@ -233,14 +399,18 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
 
   return (
     <Shell title="لوحة المعلم" sub={me.name} onOut={onOut}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 18 }}>
+      <div style={{ marginBottom: 16 }}>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>لوحة تحكم المعلم</h1>
+        <div style={{ fontSize: 13, color: '#718096', marginTop: 4 }}>تابع طلابك وامتحاناتك من مكان واحد</div>
+      </div>
+      <div className="stats-grid">
         <Stat label="الفصول" value={classes.length} />
         <Stat label="الطلاب" value={students.length} />
         <Stat label="الامتحانات" value={exams.length} />
         <Stat label="الصفوف المتاحة" value={stages.length} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div id="classes" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
         <section className="card" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>فصل جديد</h2>
           <form onSubmit={createClass} style={{ display: 'grid', gap: 12 }}>
@@ -293,29 +463,9 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         </div>
       )}
 
-      <section className="card" style={{ marginTop: 16, padding: 18 }}>
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>الطلاب</h2>
-        {students.length === 0 ? (
-          <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>لسه مفيش طلاب.</div>
-        ) : (
-          <div style={{ display: 'grid', gap: 8 }}>
-            {students.map((s) => {
-              const prof = s.student_profiles?.[0];
-              return (
-                <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '11px 12px', border: '1px solid #eef1f6', borderRadius: 10 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</div>
-                  <span dir="ltr" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5, letterSpacing: 1, background: '#eef3fe', color: '#2f6fed', padding: '3px 8px', borderRadius: 6 }}>
-                    {prof?.student_code ?? '—'}
-                  </span>
-                  <span style={{ fontSize: 12.5, color: '#8a90a2', marginInlineStart: 'auto' }}>
-                    {classes.find((c) => c.id === prof?.classroom_id)?.name ?? 'من غير فصل'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <StudentsManagement sb={supabase} students={students} classes={classes} teacherId={me.id} />
+
+      <QuestionBank sb={supabase} teacherId={me.id} stages={stages} />
 
       <section className="card" style={{ marginTop: 16, padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
@@ -349,9 +499,9 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         )}
       </section>
 
-      <ExamBuilder stages={stages} classes={classes} subjects={subjects} onCreated={refresh} />
+      <ExamBuilder sb={supabase} stages={stages} classes={classes} subjects={subjects} onCreated={refresh} />
 
-      <section className="card" style={{ marginTop: 16, padding: 18 }}>
+      <section id="exams" className="card" style={{ marginTop: 16, padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
           <h2 style={{ margin: 0, fontSize: 16 }}>الامتحانات</h2>
           <span style={{ fontSize: 12.5, color: '#8a90a2' }}>بتنزل للطالب أول ما الحالة تبقى منشور</span>
@@ -384,193 +534,6 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   );
 }
 
-
-type BuilderQ = { text: string; type: string; marks: string; options: string[]; correct: number; accepted: string };
-
-const newQuestion = (): BuilderQ => ({ text: '', type: 'mcq', marks: '1', options: ['', '', '', ''], correct: 0, accepted: '' });
-
-function ExamBuilder({ stages, classes, subjects, onCreated }: { stages: Stage[]; classes: Classroom[]; subjects: Subject[]; onCreated: () => Promise<void> }) {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [stageId, setStageId] = useState('');
-  const [roomId, setRoomId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [startsAt, setStartsAt] = useState('');
-  const [endsAt, setEndsAt] = useState('');
-  const [attempts, setAttempts] = useState('1');
-  const [duration, setDuration] = useState('45');
-  const [pass, setPass] = useState('3');
-  const [publish, setPublish] = useState(true);
-  const [qs, setQs] = useState<BuilderQ[]>([newQuestion()]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [okMsg, setOkMsg] = useState('');
-
-  const setQ = (i: number, patch: Partial<BuilderQ>) => setQs((cur) => cur.map((q, k) => (k === i ? { ...q, ...patch } : q)));
-
-  async function save() {
-    setError(''); setOkMsg('');
-    if (!title.trim()) { setError('اكتب عنوان الامتحان.'); return; }
-    const valid = qs.filter((q) => q.text.trim());
-    if (!valid.length) { setError('ضيف سؤال واحد على الأقل.'); return; }
-    for (const q of valid) {
-      if (q.type === 'mcq' && q.options.filter((o) => o.trim()).length < 2) { setError('سؤال الاختيار محتاج اختيارين على الأقل.'); return; }
-    }
-    setBusy(true);
-    const payload = valid.map((q) => {
-      const base: Record<string, unknown> = { text: q.text.trim(), type: q.type, marks: Number(q.marks) || 1 };
-      if (q.type === 'true_false') base.options = [{ text: 'صح', correct: q.correct === 0, order: 1 }, { text: 'خطأ', correct: q.correct === 1, order: 2 }];
-      else if (q.type === 'mcq') base.options = q.options.map((t, i) => ({ text: t.trim(), correct: i === q.correct, order: i + 1 })).filter((o) => o.text);
-      else if (q.type === 'fill_blank' || q.type === 'short_answer') base.accepted = q.accepted.split(',').map((x) => x.trim()).filter(Boolean);
-      return base;
-    });
-    const { error } = await supabase.rpc('teacher_create_exam', {
-      p_title: title.trim(), p_grade_level_id: stageId || null, p_classroom_id: roomId || null,
-      p_duration: Number(duration) || 45, p_pass: Number(pass) || 0, p_questions: payload, p_publish: publish,
-      p_subject_id: subjectId || null,
-      p_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
-      p_ends_at: endsAt ? new Date(endsAt).toISOString() : null,
-      p_max_attempts: Math.max(1, Number(attempts) || 1),
-    });
-    setBusy(false);
-    if (error) { setError('الامتحان ماتعملش: ' + error.message); return; }
-    setOkMsg(publish ? 'الامتحان اتنشر وظهر للطلاب.' : 'الامتحان اتحفظ كمسودة.');
-    setTitle(''); setQs([newQuestion()]);
-    await onCreated();
-  }
-
-  if (!open) {
-    return (
-      <section className="card" style={{ marginTop: 16, padding: 18, display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div>
-          <div style={{ fontWeight: 600 }}>امتحان جديد</div>
-          <div style={{ fontSize: 12.5, color: '#8a90a2', marginTop: 2 }}>اكتب الأسئلة والاختيارات وانشر — كله من هنا</div>
-        </div>
-        <button className="btn btn-primary" style={{ marginInlineStart: 'auto', height: 38 }} onClick={() => setOpen(true)}>ابدأ بناء امتحان</button>
-      </section>
-    );
-  }
-
-  return (
-    <section className="card" style={{ marginTop: 16, padding: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>امتحان جديد</h2>
-        <button className="btn btn-ghost" style={{ marginInlineStart: 'auto', height: 32 }} onClick={() => setOpen(false)}>إغلاق</button>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <div>
-          <label className="label">عنوان الامتحان</label>
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: اختبار الوحدة الثانية" />
-        </div>
-        <div>
-          <label className="label">الصف</label>
-          <select className="field" value={stageId} onChange={(e) => setStageId(e.target.value)}>
-            <option value="">— بدون —</option>
-            {stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">الفصل</label>
-          <select className="field" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-            <option value="">— بدون —</option>
-            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">المدة (دقيقة)</label>
-          <input className="field" dir="ltr" value={duration} onChange={(e) => setDuration(e.target.value)} />
-        </div>
-        <div>
-          <label className="label">درجة النجاح</label>
-          <input className="field" dir="ltr" value={pass} onChange={(e) => setPass(e.target.value)} />
-        </div>
-        <div>
-          <label className="label">المادة</label>
-          <select className="field" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            <option value="">— بدون —</option>
-            {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">يبدأ في</label>
-          <input className="field" dir="ltr" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
-        </div>
-        <div>
-          <label className="label">ينتهي في</label>
-          <input className="field" dir="ltr" type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-        </div>
-        <div>
-          <label className="label">عدد المحاولات</label>
-          <input className="field" dir="ltr" value={attempts} onChange={(e) => setAttempts(e.target.value)} />
-        </div>
-      </div>
-      <div style={{ fontSize: 12, color: '#8a90a2', marginTop: 8 }}>لو سبت البداية والنهاية فاضيين، الامتحان بيفضل مفتوح. عدد المحاولات بيحدد الطالب يقدر يدخل كام مرة.</div>
-
-      <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
-        {qs.map((q, i) => (
-          <div key={i} style={{ border: '1px solid #eef1f6', borderRadius: 12, padding: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <span className="pill" style={{ background: '#eef3fe', color: '#2f6fed' }}>سؤال {i + 1}</span>
-              <select className="field" style={{ height: 34, width: 150 }} value={q.type} onChange={(e) => setQ(i, { type: e.target.value, correct: 0 })}>
-                <option value="mcq">اختيار من متعدد</option>
-                <option value="true_false">صح / خطأ</option>
-                <option value="fill_blank">أكمل</option>
-                <option value="short_answer">إجابة قصيرة</option>
-                <option value="essay">مقالي</option>
-              </select>
-              <input className="field" style={{ height: 34, width: 90 }} dir="ltr" value={q.marks} onChange={(e) => setQ(i, { marks: e.target.value })} />
-              <span style={{ fontSize: 12.5, color: '#8a90a2' }}>درجة</span>
-              {qs.length > 1 && (
-                <button className="btn btn-ghost" style={{ marginInlineStart: 'auto', height: 32 }} onClick={() => setQs((c) => c.filter((_, k) => k !== i))}>حذف</button>
-              )}
-            </div>
-
-            <textarea className="field" style={{ minHeight: 64, paddingTop: 8 }} placeholder="نص السؤال" value={q.text} onChange={(e) => setQ(i, { text: e.target.value })} />
-
-            {q.type === 'mcq' && (
-              <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
-                {q.options.map((o, oi) => (
-                  <div key={oi} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input type="radio" name={'correct-' + i} checked={q.correct === oi} onChange={() => setQ(i, { correct: oi })} />
-                    <input className="field" style={{ height: 34 }} placeholder={'اختيار ' + (oi + 1)} value={o} onChange={(e) => setQ(i, { options: q.options.map((x, k) => (k === oi ? e.target.value : x)) })} />
-                  </div>
-                ))}
-                <div style={{ fontSize: 12, color: '#8a90a2' }}>علّم الدايرة على الاختيار الصح.</div>
-              </div>
-            )}
-
-            {q.type === 'true_false' && (
-              <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
-                <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}><input type="radio" name={'tf-' + i} checked={q.correct === 0} onChange={() => setQ(i, { correct: 0 })} /> صح</label>
-                <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}><input type="radio" name={'tf-' + i} checked={q.correct === 1} onChange={() => setQ(i, { correct: 1 })} /> خطأ</label>
-              </div>
-            )}
-
-            {(q.type === 'fill_blank' || q.type === 'short_answer') && (
-              <div style={{ marginTop: 8 }}>
-                <label className="label">الإجابات المقبولة (افصل بينها بفاصلة)</label>
-                <input className="field" value={q.accepted} onChange={(e) => setQ(i, { accepted: e.target.value })} placeholder="12x^3, 12x³" />
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
-        <button className="btn btn-ghost" onClick={() => setQs((c) => [...c, newQuestion()])}>+ سؤال</button>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}>
-          <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> انشر فورًا للطلاب
-        </label>
-        <button className="btn btn-primary" style={{ marginInlineStart: 'auto' }} onClick={() => void save()} disabled={busy}>
-          {busy ? 'بيتحفظ…' : publish ? 'إنشاء ونشر' : 'حفظ كمسودة'}
-        </button>
-      </div>
-      {error && <div style={{ color: '#c02b2b', fontSize: 13, marginTop: 10 }}>{error}</div>}
-      {okMsg && <div style={{ color: '#1f8a55', fontSize: 13, marginTop: 10 }}>{okMsg}</div>}
-    </section>
-  );
-}
 
 type PendingRow = { answerId: string; attemptId: string; text: string; marks: number; question: string; student: string; exam: string };
 
@@ -772,7 +735,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
         <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>مفيش تسليمات على الامتحان ده لسه.</div>
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          <div className="stats-grid stats-grid-sm">
             <Stat label="تسليمات" value={n} />
             <Stat label="متوسط النسبة" value={avgPct} />
             <Stat label="نسبة النجاح" value={passRate} />
@@ -861,9 +824,9 @@ function AddStudent({ onAdd }: { onAdd: (name: string) => void }) {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="card" style={{ padding: 16 }}>
-      <div style={{ fontSize: 12.5, color: '#8a90a2' }}>{label}</div>
-      <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>{value}</div>
+    <div className="card stat-card" style={{ padding: 16 }}>
+      <div className="stat-label" style={{ fontSize: 12.5, color: '#8a90a2' }}>{label}</div>
+      <div className="stat-value" style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>{value}</div>
     </div>
   );
 }
@@ -871,102 +834,89 @@ function Stat({ label, value }: { label: string; value: number }) {
 function Admin({ me, onOut }: { me: Me; onOut: () => void }) {
   const [teachers, setTeachers] = useState<{ id: string; name: string; email: string | null; status: string }[]>([]);
   const [students, setStudents] = useState(0);
+  const [exams, setExams] = useState(0);
+  const [attempts, setAttempts] = useState(0);
+  const [perTeacher, setPerTeacher] = useState<Record<string, number>>({});
+  const [recent, setRecent] = useState<{ id: string; title: string; status: string; created_at: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
-    supabase.from('users').select('id, name, email, status').eq('role', 'teacher').then(({ data }) => setTeachers(data ?? []));
-    supabase.from('users').select('id', { count: 'exact', head: true }).eq('role', 'student').then(({ count }) => setStudents(count ?? 0));
+    (async () => {
+      const [t, st, ex, at, rec] = await Promise.all([
+        supabase.from('users').select('id, name, email, status').eq('role', 'teacher').order('name'),
+        supabase.from('users').select('id', { count: 'exact', head: true }).eq('role', 'student'),
+        supabase.from('exams').select('id', { count: 'exact', head: true }).in('status', ['published', 'active']),
+        supabase.from('exam_attempts').select('id', { count: 'exact', head: true }),
+        supabase.from('exams').select('id, title, status, created_at').order('created_at', { ascending: false }).limit(6),
+      ]);
+      setTeachers((t.data as { id: string; name: string; email: string | null; status: string }[]) ?? []);
+      setStudents(st.count ?? 0);
+      setExams(ex.count ?? 0);
+      setAttempts(at.count ?? 0);
+      setRecent((rec.data as { id: string; title: string; status: string; created_at: string }[]) ?? []);
+      const { data: own } = await supabase.from('users').select('teacher_id').eq('role', 'student');
+      const m: Record<string, number> = {};
+      for (const row of (own as { teacher_id: string | null }[]) ?? []) {
+        if (row.teacher_id) m[row.teacher_id] = (m[row.teacher_id] ?? 0) + 1;
+      }
+      setPerTeacher(m);
+      setLoading(false);
+    })();
   }, []);
+
   return (
     <Shell title="لوحة المدير" sub={me.name} onOut={onOut}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 18 }}>
-        <Stat label="المعلمون" value={teachers.length} />
-        <Stat label="الطلاب" value={students} />
+      <div style={{ marginBottom: 16 }}>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>لوحة تحكم المدير</h1>
+        <div style={{ fontSize: 13, color: '#718096', marginTop: 4 }}>نظرة عامة على أداء المنصة وإدارة المستخدمين</div>
       </div>
-      <section className="card" style={{ padding: 18 }}>
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>المعلمون</h2>
-        {teachers.length === 0 ? <div style={{ color: '#8a90a2', fontSize: 14 }}>مفيش معلمين لسه.</div> : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <tbody>
-              {teachers.map((t) => (
-                <tr key={t.id} style={{ borderTop: '1px solid #eef1f6' }}>
-                  <td style={{ padding: '9px 0' }}>{t.name}</td>
-                  <td dir="ltr" style={{ color: '#5b6478' }}>{t.email}</td>
-                  <td style={{ textAlign: 'end' }}><span className="pill" style={{ background: '#eef3fe', color: '#2f6fed' }}>{t.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+      <div className="stats-grid">
+        <Stat label="إجمالي المعلمين" value={teachers.length} />
+        <Stat label="إجمالي الطلاب" value={students} />
+        <Stat label="الامتحانات المنشورة" value={exams} />
+        <Stat label="محاولات الامتحان" value={attempts} />
+      </div>
+
+      <section className="card" style={{ marginTop: 16, padding: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>المعلمون</h2>
+          <span style={{ fontSize: 12.5, color: '#718096' }}>الحساب وعدد طلابه</span>
+        </div>
+        {loading ? (
+          <div style={{ color: '#718096', fontSize: 14, padding: '10px 0' }}>بيتحمّل…</div>
+        ) : teachers.length === 0 ? (
+          <div style={{ color: '#718096', fontSize: 14 }}>مفيش معلمين لسه.</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 8 }}>
+            {teachers.map((t) => (
+              <div key={t.id} className="student-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto auto auto' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{t.name}</div>
+                  <div dir="ltr" style={{ fontSize: 12, color: '#718096' }}>{t.email ?? '—'}</div>
+                </div>
+                <span style={{ fontSize: 12.5, color: '#5b6478' }}>{perTeacher[t.id] ?? 0} طالب</span>
+                <span className="pill" style={{ background: '#e9f7ef', color: '#1f8a55' }}>{t.status === 'active' ? 'نشط' : t.status}</span>
+              </div>
+            ))}
+          </div>
         )}
       </section>
-    </Shell>
-  );
-}
 
-function Student({ me, onOut }: { me: Me; onOut: () => void }) {
-  const [profile, setProfile] = useState<{ student_code: string; grade_level_id: string | null; classroom_id: string | null } | null>(null);
-  const [stage, setStage] = useState('');
-  const [room, setRoom] = useState('');
-  const [exams, setExams] = useState<ExamLite[]>([]);
-  const [attemptId, setAttemptId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState('');
-
-  useEffect(() => {
-    supabase.from('student_profiles').select('student_code, grade_level_id, classroom_id').eq('user_id', me.id).maybeSingle().then(async ({ data }) => {
-      setProfile(data ?? null);
-      if (data?.grade_level_id) {
-        const { data: g } = await supabase.from('grade_levels').select('name').eq('id', data.grade_level_id).maybeSingle();
-        setStage(g?.name ?? '');
-      }
-      if (data?.classroom_id) {
-        const { data: c } = await supabase.from('classrooms').select('name').eq('id', data.classroom_id).maybeSingle();
-        setRoom(c?.name ?? '');
-      }
-    });
-    void loadExams();
-  }, [me.id]);
-
-  async function loadExams() {
-    const { data } = await supabase.from('exams')
-      .select('id, title, description, duration_minutes, total_marks, starts_at, ends_at')
-      .in('status', ['published', 'active']).order('created_at', { ascending: false });
-    setExams((data as ExamLite[]) ?? []);
-  }
-
-  async function start(exam: ExamLite) {
-    setBusy(exam.id); setNotice('');
-    const { data, error } = await supabase.rpc('start_attempt', { p_exam_id: exam.id });
-    setBusy('');
-    if (error) { setNotice(error.message.includes('no attempts') ? 'خلّصت عدد المحاولات المسموح.' : 'الامتحان مش متاح دلوقتي.'); return; }
-    setAttemptId(String(data));
-  }
-
-  if (attemptId) return <Runner attemptId={attemptId} onFinish={() => { setAttemptId(null); void loadExams(); }} />;
-
-  return (
-    <Shell title="منصة الطالب" sub={me.name} onOut={onOut}>
-      <div className="card" style={{ padding: 20 }}>
-        <div style={{ fontSize: 20, fontWeight: 700 }}>أهلًا {me.name}</div>
-        <div style={{ color: '#5b6478', marginTop: 6 }}>{stage} · {room || 'من غير فصل'}</div>
-        <div style={{ marginTop: 14, fontSize: 14 }}>كود الدخول: <b dir="ltr" style={{ fontFamily: 'ui-monospace, monospace', letterSpacing: 2 }}>{profile?.student_code ?? '—'}</b></div>
-      </div>
-
-      {notice && <div className="card" style={{ marginTop: 14, padding: 14, borderColor: '#f0d3d3', background: '#fdf4f4', color: '#a02b2b', fontSize: 14 }}>{notice}</div>}
-
-      <section className="card" style={{ marginTop: 14, padding: 18 }}>
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>امتحاناتي</h2>
-        {exams.length === 0 ? (
-          <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>مفيش امتحانات متاحة دلوقتي. هتظهر هنا أول ما المعلم ينشرها.</div>
+      <section className="card" style={{ marginTop: 16, padding: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>أحدث الامتحانات</h2>
+          <span style={{ fontSize: 12.5, color: '#718096' }}>على مستوى المنصة</span>
+        </div>
+        {recent.length === 0 ? (
+          <div style={{ color: '#718096', fontSize: 14 }}>مفيش امتحانات لسه.</div>
         ) : (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {exams.map((x) => (
-              <div key={x.id} style={{ border: '1px solid #eef1f6', borderRadius: 12, padding: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{x.title}</div>
-                  <div style={{ fontSize: 12.5, color: '#8a90a2', marginTop: 4 }}>{x.duration_minutes} دقيقة · {Number(x.total_marks)} درجة</div>
-                </div>
-                <button className="btn btn-primary" style={{ marginInlineStart: 'auto', height: 36 }} onClick={() => void start(x)} disabled={busy === x.id}>
-                  {busy === x.id ? 'بيفتح…' : 'ابدأ'}
-                </button>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {recent.map((x) => (
+              <div key={x.id} className="qbank-row">
+                <div style={{ flex: '1 1 240px', minWidth: 0, fontSize: 13.5, fontWeight: 600 }}>{x.title}</div>
+                <span className="pill" style={{ background: x.status === 'published' || x.status === 'active' ? '#e9f7ef' : '#f2f4f8', color: x.status === 'published' || x.status === 'active' ? '#1f8a55' : '#5b6478' }}>{statusAr(x.status)}</span>
+                <span style={{ fontSize: 12, color: '#718096' }}>{new Date(x.created_at).toLocaleDateString('ar-EG')}</span>
               </div>
             ))}
           </div>
@@ -974,123 +924,4 @@ function Student({ me, onOut }: { me: Me; onOut: () => void }) {
       </section>
     </Shell>
   );
-}
-
-function Runner({ attemptId, onFinish }: { attemptId: string; onFinish: () => void }) {
-  const [qs, setQs] = useState<AttemptQ[]>([]);
-  const [answers, setAnswers] = useState<Record<string, { option_id?: string; option_ids?: string[]; text?: string }>>({});
-  const [idx, setIdx] = useState(0);
-  const [left, setLeft] = useState(0);
-  const [rev, setRev] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ score: number; out_of: number; percentage: number; passed: boolean; pending_manual?: number } | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    void (async () => {
-      const { data: att } = await supabase.from('exam_attempts').select('expires_at').eq('id', attemptId).maybeSingle();
-      if (att?.expires_at) setLeft(Math.max(0, Math.floor((new Date(att.expires_at).getTime() - Date.now()) / 1000)));
-      const { data } = await supabase.from('attempt_questions')
-        .select('id, sort_order, type, text_snapshot, options_snapshot, marks').eq('attempt_id', attemptId).order('sort_order');
-      setQs((data as AttemptQ[]) ?? []);
-    })();
-  }, [attemptId]);
-
-  useEffect(() => {
-    if (!qs.length) return;
-    const t = setInterval(() => setLeft((v) => (v <= 1 ? 0 : v - 1)), 1000);
-    return () => clearInterval(t);
-  }, [qs.length]);
-
-  const submit = async () => {
-    setBusy(true); setError('');
-    const { data, error } = await supabase.rpc('submit_attempt', { p_attempt_id: attemptId });
-    setBusy(false);
-    if (error) { setError('التسليم ماحصلش. جرّب تاني.'); return; }
-    setResult(data as typeof result);
-  };
-
-  useEffect(() => {
-    if (qs.length && left === 0 && !result && !busy) void submit();
-  }, [left, qs.length]);
-
-  const save = async (qid: string, value: { option_id?: string; option_ids?: string[]; text?: string }) => {
-    const next = { ...answers, [qid]: value };
-    setAnswers(next);
-    const r = rev + 1; setRev(r);
-    await supabase.rpc('save_answers_bulk', { p_attempt_id: attemptId, p_answers: [{ attempt_question_id: qid, answer: value, revision: r }] });
-  };
-
-  if (result) {
-    return (
-      <Shell title="نتيجة الامتحان" sub="" onOut={onFinish}>
-        <div className="card" style={{ padding: 24, textAlign: 'center' }}>
-          <div style={{ fontSize: 13, color: '#8a90a2' }}>نتيجتك</div>
-          <div style={{ fontSize: 44, fontWeight: 700, margin: '6px 0' }}>{Number(result.percentage).toFixed(0)}%</div>
-          <div style={{ color: '#5b6478' }}>{Number(result.score)} من {Number(result.out_of)} درجة</div>
-          <div style={{ marginTop: 12 }}>
-            <span className="pill" style={{ background: result.passed ? '#e9f7ef' : '#fdf0f0', color: result.passed ? '#1f8a55' : '#a02b2b', fontSize: 13 }}>{result.passed ? 'ناجح' : 'محتاج مراجعة'}</span>
-          </div>
-          {!!result.pending_manual && <div style={{ marginTop: 12, fontSize: 13, color: '#8a90a2' }}>{result.pending_manual} سؤال مقالي مستني تصحيح المعلم.</div>}
-          <button className="btn btn-ghost" style={{ marginTop: 18 }} onClick={onFinish}>رجوع</button>
-        </div>
-      </Shell>
-    );
-  }
-
-  const q = qs[idx];
-  const mm = String(Math.floor(left / 60)).padStart(2, '0');
-  const ss = String(left % 60).padStart(2, '0');
-
-  return (
-    <Shell title="امتحان جاري" sub={`${mm}:${ss}`} onOut={onFinish}>
-      {!q ? <div className="card" style={{ padding: 20, color: '#8a90a2' }}>بنجهّز الأسئلة…</div> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 200px', gap: 16 }}>
-          <section className="card" style={{ padding: 20 }}>
-            <div style={{ fontSize: 12.5, color: '#8a90a2' }}>سؤال {idx + 1} من {qs.length} · {Number(q.marks)} درجة</div>
-            <div style={{ fontSize: 17, fontWeight: 600, margin: '10px 0 16px', lineHeight: 1.7 }}>{q.text_snapshot}</div>
-            {q.type === 'essay' || q.type === 'fill_blank' || q.type === 'short_answer' ? (
-              <textarea className="field" style={{ minHeight: q.type === 'essay' ? 140 : 46, paddingTop: 10 }}
-                value={answers[q.id]?.text ?? ''} onChange={(e) => void save(q.id, { text: e.target.value })} />
-            ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
-                {(q.options_snapshot ?? []).map((o) => {
-                  const picked = q.type === 'multi_answer' ? (answers[q.id]?.option_ids ?? []).includes(o.id) : answers[q.id]?.option_id === o.id;
-                  return (
-                    <button key={o.id} type="button" onClick={() => {
-                      if (q.type === 'multi_answer') {
-                        const cur = answers[q.id]?.option_ids ?? [];
-                        void save(q.id, { option_ids: picked ? cur.filter((x) => x !== o.id) : [...cur, o.id] });
-                      } else void save(q.id, { option_id: o.id });
-                    }}
-                      style={{ textAlign: 'start', padding: '11px 14px', borderRadius: 10, cursor: 'pointer', fontSize: 15,
-                        border: picked ? '1.5px solid var(--color-navy-700)' : '1px solid #e6eaf2',
-                        background: picked ? '#eef3fe' : '#fff', color: picked ? 'var(--color-navy-900)' : '#3c4356' }}>
-                      {o.text}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {error && <div style={{ color: '#c02b2b', fontSize: 13, marginTop: 10 }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-              <button className="btn btn-ghost" disabled={idx === 0} onClick={() => setIdx((i) => i - 1)}>السابق</button>
-              <button className="btn btn-ghost" disabled={idx >= qs.length - 1} onClick={() => setIdx((i) => i + 1)}>التالي</button>
-              <button className="btn btn-primary" style={{ marginInlineStart: 'auto' }} disabled={busy} onClick={() => void submit()}>{busy ? 'بيسلّم…' : 'تسليم'}</button>
-            </div>
-          </section>
-          <aside className="card" style={{ padding: 14, alignSelf: 'start' }}>
-            <div style={{ fontSize: 12.5, color: '#8a90a2', marginBottom: 8 }}>الأسئلة</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
-              {qs.map((x, i) => (
-                <button key={x.id} onClick={() => setIdx(i)} style={{ height: 30, borderRadius: 8, cursor: 'pointer', fontSize: 12.5,
-                  border: i === idx ? '1.5px solid var(--color-navy-700)' : '1px solid #e6eaf2',
-                  background: answers[x.id] ? '#eef3fe' : '#fff', color: '#3c4356' }}>{i + 1}</button>
-              ))}
-            </div>
-          </aside>
-        </div>
-      )}
-    </Shell>
-  );
-}
+                }
