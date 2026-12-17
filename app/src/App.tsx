@@ -127,11 +127,16 @@ body{background:#f4f7fb;color:#172b4d;}
 .side-item:hover { background: #1d3a5e; }
 .side-foot { margin-top: auto; }
 .topbar { display: none; }
+.side-close { display: none; }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .side { display: none; }
-  .side.open { display: flex; position: fixed; inset: 0 0 0 auto; width: 82%; max-width: 320px; z-index: 50; height: 100vh; box-shadow: -12px 0 32px rgba(15,28,58,.28); }
+  .side.open { display: flex; position: fixed; inset: 0 0 0 auto; width: 82%; max-width: 320px; z-index: 50; height: 100vh; overflow-y: auto; box-shadow: -12px 0 32px rgba(15,28,58,.28); }
+  .side-close { display: grid; place-items: center; position: absolute; inset-block-start: 12px; inset-inline-start: 12px; width: 36px; height: 36px; border-radius: 10px; border: 0; background: #1b3557; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+  .side-close:hover { background: #25466f; }
+  .side-close:focus-visible { outline: 2px solid #8bb4ff; outline-offset: 2px; }
+  .shell [id] { scroll-margin-top: 74px; }
   .topbar { display: flex; align-items: center; gap: 10px; background: #142b4a; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 40; }
   .topbar button { background: #1b3557; color: #fff; border: 0; border-radius: 9px; width: 38px; height: 38px; font-size: 18px; }
   .shell-main { padding: 14px 12px 28px; }
@@ -177,6 +182,14 @@ body{background:#f4f7fb;color:#172b4d;}
 
 function Shell({ title, sub, onOut, children }: { title: string; sub: string; onOut: () => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, [open]);
   const items = [
     { label: 'الرئيسية', href: '#top' },
     { label: 'الامتحانات', href: '#exams' },
@@ -188,7 +201,16 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
   const nav = (
     <div className="side-nav">
       {items.map((it, i) => (
-        <a key={it.label} className={'side-item' + (i === 0 ? ' active' : '')} href={it.href} onClick={() => setOpen(false)}>
+        <a key={it.label} className={'side-item' + (i === 0 ? ' active' : '')} href={it.href}
+          onClick={(e) => {
+            e.preventDefault();
+            setOpen(false);
+            const target = document.querySelector(it.href);
+            if (target) {
+              const top = target.getBoundingClientRect().top + window.scrollY - (window.innerWidth <= 900 ? 74 : 12);
+              window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
+            }
+          }}>
           <span style={{ width: 6, height: 6, borderRadius: 999, background: i === 0 ? '#8bb4ff' : '#3f5f8a' }} />
           {it.label}
         </a>
@@ -209,6 +231,7 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
       </div>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={'side' + (open ? ' open' : '')}>
+        <button type="button" className="side-close" aria-label="إغلاق القائمة" onClick={() => setOpen(false)}>×</button>
         <div className="side-brand">
           <span style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#fff', display: 'block', flex: '0 0 auto' }}>
             <img src={logoUrl} alt="" width={36} height={36} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
