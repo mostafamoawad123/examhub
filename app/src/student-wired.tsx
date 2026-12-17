@@ -112,6 +112,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
   const [result, setResult] = useState<StudentExamResult | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [retryNote, setRetryNote] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [submitting, setSubmitting] = useState(false);
   const [answers, setAnswers] = useState<AnswerMap>({});
@@ -201,13 +202,14 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     setLoading(false);
   }
 
-  async function start(examId: string) {
+  async function start(examId: string): Promise<string | null> {
     setStartingId(examId); setNotice(null);
     const { data, error } = await sb.rpc('start_attempt', { p_exam_id: examId });
     if (error) {
       setStartingId(null);
-      setNotice(error.message.includes('no attempts') ? 'خلّصت عدد المحاولات المسموح.' : 'الامتحان مش متاح دلوقتي.');
-      return;
+      const msg = error.message.includes('no attempts') ? 'خلّصت عدد المحاولات المسموح. كلّم معلمك لو محتاج محاولة كمان.' : 'الامتحان مش متاح دلوقتي.';
+      setNotice(msg);
+      return msg;
     }
     const attemptId = String(data);
     const exam = exams.find((e) => e.id === examId);
@@ -239,6 +241,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     });
     setScreen('exam');
     setStartingId(null);
+    return null;
   }
 
   async function answer(questionId: string, value: AnswerValue) {
@@ -378,7 +381,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     setScreen('results');
   }
 
-  const home = () => { setScreen('home'); setSession(null); void load(); };
+  const home = () => { setScreen('home'); setSession(null); setRetryNote(null); void load(); };
 
   const goTab = (tab: StudentTab) => {
     if (tab === 'results') {
@@ -421,7 +424,8 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
       <StudentResults
         result={result}
         student={student}
-        onRetry={(examId) => void start(examId)}
+        onRetry={async (examId) => { const msg = await start(examId); setRetryNote(msg); }}
+        retryNote={retryNote}
         onBack={home}
         onNavigate={goTab}
         onSignOut={onOut}

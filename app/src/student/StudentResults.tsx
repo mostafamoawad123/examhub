@@ -10,6 +10,7 @@ export type StudentResultsProps = {
   result?: StudentExamResult;
   student?: StudentProfile;
   onRetry?: (examId: string) => void;
+  retryNote?: string | null;
   onBack?: () => void;
   onNavigate?: (tab: StudentTab) => void;
   onSignOut?: () => void;
@@ -36,6 +37,7 @@ export function StudentResults({
   result = mockResult,
   student = mockStudent,
   onRetry,
+  retryNote,
   onBack,
   onNavigate,
   onSignOut,
@@ -160,6 +162,12 @@ export function StudentResults({
             </button>
           ) : null}
         </div>
+
+        {retryNote ? (
+          <div className="ehs-result-pending" role="status">
+            <span className="ehs-pill ehs-pill-warn">{retryNote}</span>
+          </div>
+        ) : null}
       </section>
 
       <section className="ehs-stats" aria-label="تفاصيل سريعة">
