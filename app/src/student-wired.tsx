@@ -47,7 +47,7 @@ function modelText(key: unknown, opts: Opt[]): string | null {
   if (typeof key === 'boolean') return key ? 'صح' : 'خطأ';
   if (typeof key === 'string') return opts.find((o) => o.id === key)?.text ?? key;
   if (typeof key === 'object') {
-    const o = key as { text?: string; value?: string; accepted?: string[]; option_ids?: string[]; option_id?: string; correct?: unknown };
+    const o = key as { text?: string; value?: string; accepted?: string[]; option_ids?: string[]; option_id?: string; correct?: unknown; correct_options?: string[]; answer_key?: { option_ids?: string[]; option_id?: string; value?: unknown } };
     if (o.correct !== undefined && o.text === undefined && o.value === undefined && !o.accepted && !o.option_id && !o.option_ids) return modelText(o.correct, opts);
     if (o.text) return o.text;
     if (Array.isArray(o.accepted) && o.accepted.length) return o.accepted.join('، ');
@@ -57,6 +57,19 @@ function modelText(key: unknown, opts: Opt[]): string | null {
       return picked.length ? picked.join('، ') : null;
     }
     if (o.option_id) return opts.find((x) => x.id === o.option_id)?.text ?? null;
+    // shape returned by student_attempt_result: { answer_key: {...}, correct_options: [optionId] }
+    if (Array.isArray(o.correct_options) && o.correct_options.length) {
+      const picked = o.correct_options.map((id) => opts.find((x) => x.id === id)?.text ?? '').filter(Boolean);
+      return picked.length ? picked.join('، ') : null;
+    }
+    if (o.answer_key) {
+      const ak = o.answer_key;
+      if (Array.isArray(ak.option_ids) && ak.option_ids.length) {
+        const picked = ak.option_ids.map((id) => opts.find((x) => x.id === id)?.text ?? '').filter(Boolean);
+        if (picked.length) return picked.join('، ');
+      }
+      if (ak.option_id) return opts.find((x) => x.id === ak.option_id)?.text ?? null;
+    }
   }
   return null;
 }

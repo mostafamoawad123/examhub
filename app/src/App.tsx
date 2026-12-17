@@ -395,26 +395,30 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       if (qs.error) return stop('قراءة أسئلة التسليم');
       const qids = ((qs.data as { id: string }[]) ?? []).map((r) => r.id);
       if (qids.length) {
-        const a = await supabase.from('attempt_answers').delete().in('attempt_question_id', qids);
+        const a = await supabase.from('attempt_answers').delete().in('attempt_question_id', qids).select('id');
         if (a.error) return stop('مسح إجابات الطالب');
-        const k = await supabase.from('attempt_question_keys').delete().in('attempt_question_id', qids);
+        const k = await supabase.from('attempt_question_keys').delete().in('attempt_question_id', qids).select('id');
         if (k.error) return stop('مسح مفاتيح الإجابات');
       }
-      const aq = await supabase.from('attempt_questions').delete().in('attempt_id', ids);
+      const aq = await supabase.from('attempt_questions').delete().in('attempt_id', ids).select('id');
       if (aq.error) return stop('مسح أسئلة التسليم');
-      const rs = await supabase.from('exam_results').delete().in('attempt_id', ids);
+      const rs = await supabase.from('exam_results').delete().in('attempt_id', ids).select('id');
       if (rs.error) return stop('مسح نتائج الطالب');
-      const att = await supabase.from('exam_attempts').delete().in('id', ids);
+      const att = await supabase.from('exam_attempts').delete().in('id', ids).select('id');
       if (att.error) return stop('مسح تسليمات الطالب');
+      if (((att.data as { id: string }[]) ?? []).length !== ids.length) return stop('مسح تسليمات الطالب (السيرفر مانع الحذف)');
     }
-    const ac = await supabase.from('exam_access').delete().eq('student_id', id);
+    const ac = await supabase.from('exam_access').delete().eq('student_id', id).select('id');
     if (ac.error) return stop('مسح إذونات الامتحانات');
-    const cs = await supabase.from('classroom_students').delete().eq('student_id', id);
+    const cs = await supabase.from('classroom_students').delete().eq('student_id', id).select('id');
     if (cs.error) return stop('مسح عضوية الفصل');
-    const sp = await supabase.from('student_profiles').delete().eq('user_id', id);
+    const sp = await supabase.from('student_profiles').delete().eq('user_id', id).select('id');
     if (sp.error) return stop('مسح ملف الطالب');
-    const u = await supabase.from('users').delete().eq('id', id).eq('role', 'student');
-    if (u.error) return stop('مسح حساب الطالب');
+    // The account row is the real test: a DELETE that matches nothing still comes back
+    // as 204, so ask for the deleted rows and treat an empty result as a failure.
+    const u = await supabase.from('users').delete().eq('id', id).eq('role', 'student').select('id');
+    if (u.error) return stop('مسح حساب الطالب: ' + u.error.message);
+    if (((u.data as { id: string }[]) ?? []).length === 0) return 'الطالب ماتحذفش. السيرفر قبل الطلب بس مامسحش حساب الطالب (صلاحيات الحذف على جدول users). كلّم الدعم.';
     await refresh();
     return 'الطالب اتحذف هو ونتائجه.';
   }
