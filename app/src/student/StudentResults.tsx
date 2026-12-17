@@ -56,11 +56,12 @@ export function StudentResults({
 
   const rows = result.questions.filter((row) => matches(row, filter));
   const lost = counts.wrong + counts.unanswered;
+  const waiting = counts.pending;
 
   const filters: { key: Filter; label: string; count: number }[] = [
     { key: 'all', label: 'الكل', count: result.questions.length },
     { key: 'correct', label: 'صحيح', count: counts.correct },
-    { key: 'wrong', label: 'خطأ', count: counts.wrong + counts.pending },
+    { key: 'wrong', label: waiting > 0 ? 'خطأ / بانتظار التصحيح' : 'خطأ', count: counts.wrong + waiting },
     { key: 'unanswered', label: 'بلا إجابة', count: counts.unanswered },
   ];
 
@@ -75,9 +76,9 @@ export function StudentResults({
     },
     {
       key: 'wrong',
-      label: 'الإجابات الخاطئة',
-      value: String(lost),
-      hint: lost > 0 ? 'راجع الأسئلة' : 'مفيش ولا غلطة',
+      label: waiting > 0 ? 'خاطئة / بانتظار التصحيح' : 'الإجابات الخاطئة',
+      value: String(lost + waiting),
+      hint: waiting > 0 ? `${waiting} سؤال مستني درجة المعلم` : lost > 0 ? 'راجع الأسئلة' : 'مفيش ولا غلطة',
       color: 'var(--eh-danger)',
       warn: lost > 0,
     },
@@ -130,10 +131,10 @@ export function StudentResults({
 
           <div className="ehs-result-score">
             <span
-              className={`ehs-result-pct${result.passed ? '' : ' is-bad'}`}
-              style={{ color: result.passed ? 'var(--eh-success)' : undefined }}
+              className={`ehs-result-pct${result.passed || waiting > 0 ? '' : ' is-bad'}`}
+              style={{ color: result.passed || waiting > 0 ? 'var(--eh-success)' : undefined }}
             >
-              {percent(result.percentage)}
+              {waiting > 0 ? 'قيد التصحيح' : percent(result.percentage)}
             </span>
             <span className="ehs-result-score-meta">
               <b>{result.score} من {result.outOf} درجة</b>
