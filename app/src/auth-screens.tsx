@@ -150,7 +150,7 @@ function ResetForm({ sb, onBack }: { sb: SupabaseClient; onBack: () => void }) {
 type Stage = { id: string; name: string };
 
 export function StudentAuth({ sb, onDone, onBack }: Props) {
-  const [mode, setMode] = useState<'login' | 'signup' | 'code' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'code' | 'reset'>('code');
   const [confirmTo, setConfirmTo] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -242,16 +242,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
   }
 
   return (
-    <AuthShell title="دخول الطالب" sub="ادخل بحسابك، أو اعمل حساب جديد وتستنى إذن معلمك." onBack={onBack}>
-      <div style={{ display: 'flex', gap: 6, background: '#eef1f6', padding: 4, borderRadius: 10 }}>
-        {([['login', 'دخول'], ['signup', 'حساب جديد'], ['code', 'عندي كود']] as const).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => { setMode(k); setError(''); }}
-            style={{ flex: 1, height: 40, borderRadius: 8, border: 0, cursor: 'pointer', fontSize: 14, background: mode === k ? '#fff' : 'transparent', color: mode === k ? NAVY : MUTED, fontWeight: mode === k ? 700 : 400 }}>
-            {l}
-          </button>
-        ))}
-      </div>
-
+    <AuthShell title="دخول الطالب" sub="اكتب الكود اللي معلمك بيديهولك." onBack={onBack}>
       {mode === 'login' && (
         <form noValidate onSubmit={login} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-email" label="البريد الإلكتروني">
@@ -300,8 +291,9 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
       {mode === 'code' && (
         <form noValidate onSubmit={claim} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-code" label="كود الطالب">
-            <input id="s-code" className="field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: TEST01" autoCapitalize="characters" />
+            <input id="s-code" className="field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: AA7E57" autoCapitalize="characters" />
           </Field>
+          <div style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.8 }}>مفيش كود؟ اطلبه من معلمك، هو اللي بيعملهولك.</div>
           {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
           <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
         </form>
