@@ -177,7 +177,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
     });
     setBusy(false);
     if (err) { setError('الامتحان ماتعملش: ' + err.message); return; }
-    setOkMsg(asDraft ? 'الامتحان اتحفظ كمسودة.' : 'الامتحان اتنشر وظهر للطلاب.');
+    setOkMsg(asDraft ? 'الامتحان اتحفظ كمسودة.' : 'الامتحان اتنشر. لسه محتاج تدّي إذن الدخول للطلاب من قايمة الطلاب تحت، وإلا مش هيشوفوه.');
     setTitle(''); setQs([]); setDraft(blank());
     await onCreated();
   }

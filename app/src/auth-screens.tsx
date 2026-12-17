@@ -127,7 +127,7 @@ function ResetForm({ sb, onBack }: { sb: SupabaseClient; onBack: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+    <form noValidate onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
       <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.9 }}>
         اكتب إيميلك، ولو الإيميل ده متسجل هيوصلك لينك تعيّن بيه كلمة سر جديدة.
       </div>
@@ -168,6 +168,8 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
+    if (!email.includes('@') || !email.includes('.')) { setBusy(false); setError('اكتب إيميل صح، زي name@example.com.'); return; }
+    if (!password) { setBusy(false); setError('اكتب كلمة السر.'); return; }
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (error) { setBusy(false); setError('الإيميل أو كلمة السر مش صح.'); return; }
     await onDone(); setBusy(false);
@@ -251,7 +253,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
       </div>
 
       {mode === 'login' && (
-        <form onSubmit={login} style={{ display: 'grid', gap: 14 }}>
+        <form noValidate onSubmit={login} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-email" label="البريد الإلكتروني">
             <input id="s-email" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           </Field>
@@ -268,7 +270,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
       )}
 
       {mode === 'signup' && (
-        <form onSubmit={signup} style={{ display: 'grid', gap: 14 }}>
+        <form noValidate onSubmit={signup} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-name" label="الاسم الكامل">
             <input id="s-name" className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
           </Field>
@@ -296,7 +298,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
       )}
 
       {mode === 'code' && (
-        <form onSubmit={claim} style={{ display: 'grid', gap: 14 }}>
+        <form noValidate onSubmit={claim} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-code" label="كود الطالب">
             <input id="s-code" className="field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: TEST01" autoCapitalize="characters" />
           </Field>
@@ -333,7 +335,7 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
 
   return (
     <AuthShell title="دخول المعلم" sub="دي مساحة المعلم. الطلاب بيدخلوا من باب الطالب." onBack={onBack}>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+      <form noValidate onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <Field id="t-email" label="البريد الإلكتروني">
           <input id="t-email" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </Field>
@@ -417,6 +419,8 @@ export function TeacherSetup({ sb, token, onDone, onBack }: Props & { token: str
     e.preventDefault();
     setBusy(true); setError(''); setNote('');
     if (!valid()) { setBusy(false); return; }
+    if (!email.includes('@') || !email.includes('.')) { setBusy(false); setError('اكتب إيميل صح، زي name@example.com.'); return; }
+    if (!password) { setBusy(false); setError('اكتب كلمة السر.'); return; }
     const { error: signErr } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (signErr) {
       setBusy(false);
@@ -437,7 +441,7 @@ export function TeacherSetup({ sb, token, onDone, onBack }: Props & { token: str
       sub={creating ? 'ده اللينك اللي بيفتح حساب المعلم مرة واحدة. بعد كده بيتقفل.' : 'ادخل بالحساب اللي عنده الإيميل ده، وهنكمّل التفعيل باللينك.'}
       onBack={onBack}
     >
-      <form onSubmit={creating ? create : signin} style={{ display: 'grid', gap: 14 }}>
+      <form noValidate onSubmit={creating ? create : signin} style={{ display: 'grid', gap: 14 }}>
         <Field id="t-name" label="اسمك">
           <input id="t-name" className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         </Field>

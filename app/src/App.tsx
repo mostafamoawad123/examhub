@@ -248,6 +248,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [newCode, setNewCode] = useState<{ name: string; code: string } | null>(null);
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [avg, setAvg] = useState<Record<string, { n: number; sum: number }>>({});
+  const [grants, setGrants] = useState<Record<string, number>>({});
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subName, setSubName] = useState('');
   const [classSubjectId, setClassSubjectId] = useState('');
@@ -268,6 +269,10 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       supabase.from('exam_results').select('exam_id, percentage').eq('teacher_id', me.id),
       supabase.from('subjects').select('id, name, grade_level_id').order('name'),
     ]);
+    const { data: ga } = await supabase.from('exam_access').select('exam_id');
+    const gmap: Record<string, number> = {};
+    for (const row of (ga as { exam_id: string }[]) ?? []) gmap[row.exam_id] = (gmap[row.exam_id] ?? 0) + 1;
+    setGrants(gmap);
     setSubjects((sb.data as Subject[]) ?? []);
     setExams((ex.data as unknown as ExamRow[]) ?? []);
     const agg: Record<string, { n: number; sum: number }> = {};
@@ -502,6 +507,16 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                   <div style={{ fontWeight: 600 }}>{x.title}</div>
                   <span className="pill" style={{ background: x.status === 'published' || x.status === 'active' ? '#e9f7ef' : '#f2f4f8', color: x.status === 'published' || x.status === 'active' ? '#1f8a55' : '#5b6478' }}>{statusAr(x.status)}</span>
                   <span style={{ fontSize: 12.5, color: '#8a90a2' }}>{x.exam_questions?.[0]?.count ?? 0} سؤال · {x.duration_minutes} دقيقة · {Number(x.total_marks)} درجة</span>
+                  {(() => {
+                    const granted = grants[x.id] ?? 0;
+                    const missing = Math.max(students.length - granted, 0);
+                    if (students.length === 0) return null;
+                    return missing > 0 ? (
+                      <span className="pill" style={{ background: '#fef3c7', color: '#b45309' }}>إذن {granted} من {students.length} — {missing} طالب من غير إذن</span>
+                    ) : (
+                      <span className="pill" style={{ background: '#e9f7ef', color: '#1f8a55' }}>كل الطلاب عندهم إذن</span>
+                    );
+                  })()}
                   <span style={{ marginInlineStart: 'auto', fontSize: 12.5, color: '#5b6478' }}>
                     {x.exam_attempts?.[0]?.count ?? 0} تسليم{a ? ` · متوسط ${Math.round(a.sum / Math.max(a.n, 1))}%` : ''}
                   </span>
