@@ -18,14 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Use newest committed app entry
-        working-directory: app
-        run: |
-          newest=$(ls src/app-v*.tsx | sort -V | tail -1)
-          cp "$newest" src/App.tsx
-          find src -name 'app-v*.tsx' -delete
-          find src -name '* (*).tsx' -delete
-          printf '%s\n' "import { StrictMode } from 'react';" "import { createRoot } from 'react-dom/client';" "import './index.css';" "import App from './App';" "" "createRoot(document.getElementById('root')!).render(" "  <StrictMode>" "    <App />" "  </StrictMode>," ");" > src/main.tsx
       - name: Write client env
         working-directory: app
         run: |
