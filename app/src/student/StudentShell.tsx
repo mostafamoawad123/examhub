@@ -9,8 +9,6 @@ const DEFAULT_NAV: NavItem[] = [
   { key: 'home', label: 'الرئيسية', enabled: true },
   { key: 'exams', label: 'الامتحانات', enabled: true },
   { key: 'results', label: 'نتائجي', enabled: true },
-  { key: 'schedule', label: 'جدول الامتحانات', enabled: false },
-  { key: 'materials', label: 'المذكرات', enabled: false },
 ];
 
 export type StudentShellProps = {
