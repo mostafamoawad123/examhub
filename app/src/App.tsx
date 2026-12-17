@@ -333,6 +333,8 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       </section>
 
       <Grading me={me} exams={exams} />
+
+      <Reports exams={exams} />
     </Shell>
   );
 }
@@ -620,6 +622,144 @@ function Grading({ me, exams }: { me: Me; exams: ExamRow[] }) {
         </div>
       )}
       {note && <div style={{ marginTop: 10, fontSize: 13, color: note.startsWith('اتحفظت') ? '#1f8a55' : '#c02b2b' }}>{note}</div>}
+    </section>
+  );
+}
+
+
+type RepStudent = { student: string; code: string | null; classroom: string | null; marks: number | null; total: number | null; percentage: number | null; passed: boolean | null; submitted_at: string | null };
+type RepQ = { sort: number; text: string; type: string; marks: number; answered: number; correct: number; avg_awarded: number };
+type Rep = { exam: { id: string; title: string; total_marks: number }; students: RepStudent[]; questions: RepQ[]; attempts: number };
+
+function Reports({ exams }: { exams: ExamRow[] }) {
+  const [examId, setExamId] = useState('');
+  const [rep, setRep] = useState<Rep | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => { if (!examId && exams[0]) setExamId(exams[0].id); }, [exams.length]);
+  useEffect(() => { void load(); }, [examId]);
+
+  async function load() {
+    if (!examId) { setRep(null); return; }
+    setBusy(true); setErr('');
+    const { data, error } = await supabase.rpc('teacher_exam_report', { p_exam_id: examId });
+    if (error) setErr('التقرير مفتحش. جرّب تاني.');
+    else setRep(data as unknown as Rep);
+    setBusy(false);
+  }
+
+  function csv() {
+    if (!rep) return;
+    const head = ['الطالب', 'الكود', 'الفصل', 'الدرجة', 'من', 'النسبة', 'ناجح'];
+    const rows = rep.students.map((s) => [s.student, s.code ?? '', s.classroom ?? '', String(s.marks ?? 0), String(s.total ?? 0), String(s.percentage ?? 0), s.passed ? 'نعم' : 'لا']);
+    const text = '\ufeff' + [head, ...rows].map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'examhub-' + rep.exam.title + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const students = rep?.students ?? [];
+  const n = students.length;
+  const avgPct = n ? Math.round(students.reduce((t, s) => t + Number(s.percentage ?? 0), 0) / n) : 0;
+  const passRate = n ? Math.round((students.filter((s) => s.passed).length / n) * 100) : 0;
+
+  const byClass = new Map<string, { n: number; sum: number; pass: number }>();
+  for (const s of students) {
+    const k = s.classroom ?? 'من غير فصل';
+    const cur = byClass.get(k) ?? { n: 0, sum: 0, pass: 0 };
+    byClass.set(k, { n: cur.n + 1, sum: cur.sum + Number(s.percentage ?? 0), pass: cur.pass + (s.passed ? 1 : 0) });
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16, padding: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+        <h2 style={{ margin: 0, fontSize: 16 }}>التقارير</h2>
+        <span style={{ fontSize: 12.5, color: '#8a90a2' }}>نتائج الامتحان طالب طالب</span>
+        <select className="field" style={{ marginInlineStart: 'auto', maxWidth: 260 }} value={examId} onChange={(e) => setExamId(e.target.value)}>
+          {exams.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+        </select>
+        <button type="button" className="btn" style={{ background: '#eef3fe', color: '#2f6fed', height: 40, padding: '0 14px' }} disabled={!rep || n === 0} onClick={csv}>
+          تنزيل CSV
+        </button>
+      </div>
+
+      {err && <div style={{ color: '#c02b2b', fontSize: 13 }}>{err}</div>}
+      {busy ? (
+        <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>بيتحمّل…</div>
+      ) : !rep || n === 0 ? (
+        <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>مفيش تسليمات على الامتحان ده لسه.</div>
+      ) : (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+            <Stat label="تسليمات" value={n} />
+            <Stat label="متوسط النسبة" value={avgPct} />
+            <Stat label="نسبة النجاح" value={passRate} />
+            <Stat label="أسئلة" value={rep.questions.length} />
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
+              <thead>
+                <tr style={{ color: '#5b6478', textAlign: 'right' }}>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>الطالب</th>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>الكود</th>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>الفصل</th>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>الدرجة</th>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>النسبة</th>
+                  <th style={{ padding: '8px 10px', borderBottom: '1px solid #eef1f6' }}>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={(s.code ?? '') + s.student}>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa', fontWeight: 600 }}>{s.student}</td>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}><span dir="ltr" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12, letterSpacing: 1, background: '#eef3fe', color: '#2f6fed', padding: '2px 7px', borderRadius: 6 }}>{s.code ?? '—'}</span></td>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa', color: '#5b6478' }}>{s.classroom ?? '—'}</td>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>{Number(s.marks ?? 0)} / {Number(s.total ?? 0)}</td>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>{Math.round(Number(s.percentage ?? 0))}%</td>
+                    <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>
+                      <span className="pill" style={{ background: s.passed ? '#e9f7ef' : '#fdecec', color: s.passed ? '#1f8a55' : '#c02b2b' }}>{s.passed ? 'ناجح' : 'محتاج مراجعة'}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {byClass.size > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>بالفصل</h3>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {[...byClass.entries()].map(([k, v]) => (
+                  <div key={k} style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid #eef1f6', borderRadius: 10, padding: '10px 12px', fontSize: 13.5 }}>
+                    <div style={{ fontWeight: 600 }}>{k}</div>
+                    <span style={{ color: '#8a90a2', fontSize: 12.5 }}>{v.n} طالب</span>
+                    <span style={{ marginInlineStart: 'auto', color: '#5b6478' }}>متوسط {Math.round(v.sum / Math.max(v.n, 1))}% · نجاح {Math.round((v.pass / Math.max(v.n, 1)) * 100)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>السؤال بالسؤال</h3>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {rep.questions.map((q) => (
+                <div key={q.sort} style={{ border: '1px solid #eef1f6', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, fontSize: 13.5 }}>{q.sort}. {q.text}</span>
+                    <span style={{ marginInlineStart: 'auto', fontSize: 12.5, color: '#5b6478' }}>{q.answered} إجابة · {q.correct} صح · متوسط {q.avg_awarded} من {q.marks}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
