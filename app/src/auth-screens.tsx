@@ -134,41 +134,79 @@ function AuthShell({ title, sub, children, onBack, tone }: { title: string; sub:
   );
 }
 
-function ResetForm({ sb, onBack }: { sb: SupabaseClient; onBack: () => void }) {
+/**
+ * Password recovery without a mail server: the form that used to sit here sent a
+ * Supabase reset email into nothing. It is replaced by what actually works, and
+ * by an honest statement that email is not set up on this site.
+ */
+function ResetForm({ onBack }: { onBack: () => void }) {
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div style={{ background: '#fff8ea', border: '1px solid #f0d9a8', borderRadius: 10, padding: '12px 14px', fontSize: 13.5, color: '#8a5a00', lineHeight: 1.95 }}>
+        تغيير كلمة السر بالإيميل <b>مش مفعّل</b> على الموقع ده، لأن مفيش خدمة إيميل متوصّلة. أي طلب يتعمل من هنا مش هيوصلك.
+      </div>
+      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.95 }}>
+        <b style={{ color: NAVY }}>لو انت داخل على حسابك من جهازك:</b> افتح «كلمة السر» من القائمة الجانبية وغيّرها من هناك. ده شغال من غير إيميل.
+      </div>
+      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.95 }}>
+        <b style={{ color: NAVY }}>لو مش قادر تدخل خالص:</b> كلّم مسؤول المنصة وهو يغيّرها لك من لوحة الإدارة.
+      </div>
+      <button type="button" className="btn btn-primary" onClick={onBack}>رجوع للدخول</button>
+    </div>
+  );
+}
+
+/**
+ * Change password while signed in. Works with no mail server: the current
+ * password is re-checked against Supabase Auth first, then the new one is set.
+ */
+export function ChangePassword({ sb }: { sb: SupabaseClient }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void sb.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? ''));
+  }, [sb]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true); setError('');
-    if (!email.includes('@')) { setBusy(false); setError('اكتب إيميل صح.'); return; }
-    const { error: err } = await sb.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin + window.location.pathname,
-    });
+    setError(''); setNote('');
+    if (!current) { setError('اكتب كلمة السر الحالية.'); return; }
+    if (next.length < 8) { setError('كلمة السر الجديدة لازم 8 حروف على الأقل.'); return; }
+    if (next !== again) { setError('كلمة السر الجديدة وتأكيدها مش زي بعض.'); return; }
+    if (next === current) { setError('كلمة السر الجديدة لازم تكون مختلفة عن الحالية.'); return; }
+    if (!email) { setError('مش قادر أقرا إيميل حسابك. اعمل تحديث للصفحة وجرّب تاني.'); return; }
+    setBusy(true);
+    const { error: reErr } = await sb.auth.signInWithPassword({ email, password: current });
+    if (reErr) { setBusy(false); setError('كلمة السر الحالية مش صح.'); return; }
+    const { error: upErr } = await sb.auth.updateUser({ password: next });
     setBusy(false);
-    if (err) { setError('إرسال الإيميل مش متاح دلوقتي. كلّم معلمك.'); return; }
-    setSent(true);
+    if (upErr) { setError('كلمة السر ماتغيرتش: ' + upErr.message); return; }
+    setCurrent(''); setNext(''); setAgain('');
+    setNote('كلمة السر اتغيرت. استخدم الجديدة في الدخول من المرة الجاية.');
   }
 
   return (
-    <form noValidate onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.9 }}>
-        اكتب إيميلك، ولو الإيميل ده متسجل هيوصلك لينك تعيّن بيه كلمة سر جديدة.
-      </div>
-      <Field id="r-mail" label="البريد الإلكتروني">
-        <input id="r-mail" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+    <form noValidate onSubmit={submit} style={{ display: 'grid', gap: 12, maxWidth: 460 }}>
+      <Field id="p-cur" label="كلمة السر الحالية">
+        <input id="p-cur" className="field" dir="ltr" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
+      </Field>
+      <Field id="p-new" label="كلمة السر الجديدة">
+        <input id="p-new" className="field" dir="ltr" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
+      </Field>
+      <Field id="p-again" label="تأكيد كلمة السر الجديدة">
+        <input id="p-again" className="field" dir="ltr" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
       </Field>
       {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
-      {sent ? (
-        <div style={{ background: '#f2fbf6', border: '1px solid #b9e0cd', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#1f8a55', lineHeight: 1.9 }}>
-          لو الإيميل متسجل، اللينك في السكة. راجع صندوق الوارد (والسبام) وارجع ادخل.
-        </div>
-      ) : (
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'بيبعت…' : 'ابعت لينك تغيير كلمة السر'}</button>
+      {note && (
+        <div style={{ background: '#f2fbf6', border: '1px solid #b9e0cd', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#1f8a55', lineHeight: 1.9 }}>{note}</div>
       )}
-      <button type="button" className="btn btn-ghost" onClick={onBack}>رجوع للدخول</button>
+      <button className="btn btn-primary" style={{ justifySelf: 'start', padding: '0 20px' }} disabled={busy}>{busy ? 'بيتغير…' : 'غيّر كلمة السر'}</button>
     </form>
   );
 }
@@ -261,8 +299,16 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
 
   if (mode === 'reset') {
     return (
-      <AuthShell title="نسيت كلمة السر" sub="هنبعتلك لينك تعيّن بيه كلمة سر جديدة." onBack={onBack}>
-        <ResetForm sb={sb} onBack={() => setMode('login')} />
+      <AuthShell title="نسيت الكود أو كلمة السر" sub="الطلاب بيدخلوا بالكود، والموقع مش بيبعت إيميلات." onBack={onBack}>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div style={{ background: '#fff8ea', border: '1px solid #f0d9a8', borderRadius: 10, padding: '12px 14px', fontSize: 13.5, color: '#8a5a00', lineHeight: 1.95 }}>
+            مفيش استرجاع تلقائي هنا، لأن الموقع مش بيبعت إيميلات دلوقتي.
+          </div>
+          <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.95 }}>
+            لو الكود ضاع منك: اطلبه من معلمك، هو شايفه في قايمة الطلاب عنده.
+          </div>
+          <button type="button" className="btn btn-primary" onClick={onBack}>رجوع</button>
+        </div>
       </AuthShell>
     );
   }
@@ -346,8 +392,8 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
 
   if (reset) {
     return (
-      <AuthShell title="نسيت كلمة السر" sub="هنبعتلك لينك تعيّن بيه كلمة سر جديدة." onBack={onBack}>
-        <ResetForm sb={sb} onBack={() => setReset(false)} />
+      <AuthShell title="نسيت كلمة السر" sub="الإيميل مش مفعّل على الموقع ده — والبديل مكتوب تحت." onBack={onBack}>
+        <ResetForm onBack={() => setReset(false)} />
       </AuthShell>
     );
   }

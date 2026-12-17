@@ -5,7 +5,7 @@ import { StudentSide } from './student-wired';
 import { ExamBuilder } from './exam-builder';
 import { gradeLabel } from './student/StudentResults';
 import { QuestionBank, StudentsManagement } from './teacher-screens';
-import { Landing, StudentAuth, TeacherSignIn, TeacherSetup, TeacherClaimed, type SetupState } from './auth-screens';
+import { Landing, StudentAuth, TeacherSignIn, TeacherSetup, TeacherClaimed, ChangePassword, type SetupState } from './auth-screens';
 import { GrantAccessPanel, ResultDetailPanel } from './teacher-wired';
 
 export const supabase = createClient(
@@ -18,7 +18,7 @@ type Stage = { id: string; name: string; stage: string | null };
 type Classroom = { id: string; name: string; grade_level_id: string | null; subject_id: string | null; classroom_students: { count: number }[] };
 type Student = { id: string; name: string; student_profiles: { student_code: string; classroom_id: string | null }[] };
 type Subject = { id: string; name: string; grade_level_id: string | null };
-type ExamRow = { id: string; title: string; status: string; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null; exam_questions: { count: number }[]; exam_attempts: { count: number }[] };
+type ExamRow = { id: string; title: string; status: string; duration_minutes: number; total_marks: number; starts_at: string | null; ends_at: string | null; results_release: string; exam_questions: { count: number }[]; exam_attempts: { count: number }[] };
 
 type Door = 'none' | 'student' | 'teacher';
 
@@ -197,6 +197,7 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
     { label: 'الطلاب', href: '#students' },
     { label: 'الفصول', href: '#classes' },
     { label: 'النتائج والتقارير', href: '#reports' },
+    { label: 'كلمة السر', href: '#password' },
   ];
   const nav = (
     <div className="side-nav">
@@ -282,7 +283,11 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [editClass, setEditClass] = useState<{ id: string; name: string } | null>(null);
   const [confirmClass, setConfirmClass] = useState<string | null>(null);
   const [confirmExam, setConfirmExam] = useState<string | null>(null);
-  const [examNote, setExamNote] = useState('');
+  const [examNote, setExamNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const [pubFor, setPubFor] = useState<string | null>(null);
+  const [pubGrant, setPubGrant] = useState(true);
+  const [confirmGrantClass, setConfirmGrantClass] = useState<string | null>(null);
+  const [bulk, setBulk] = useState<{ name: string; code: string }[] | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => { void refresh(); }, []);
@@ -293,7 +298,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       supabase.from('classrooms').select('id, name, grade_level_id, subject_id, classroom_students(count)').order('created_at', { ascending: false }),
       supabase.from('users').select('id, name').eq('role', 'student').order('created_at', { ascending: false }),
       supabase.from('student_profiles').select('user_id, student_code, classroom_id'),
-      supabase.from('exams').select('id, title, status, duration_minutes, total_marks, starts_at, ends_at, exam_questions(count), exam_attempts(count)').eq('teacher_id', me.id).order('created_at', { ascending: false }),
+      supabase.from('exams').select('id, title, status, duration_minutes, total_marks, starts_at, ends_at, results_release, exam_questions(count), exam_attempts(count)').eq('teacher_id', me.id).order('created_at', { ascending: false }),
       supabase.from('exam_results').select('exam_id, percentage').eq('teacher_id', me.id),
       supabase.from('subjects').select('id, name, grade_level_id').order('name'),
     ]);
@@ -356,31 +361,73 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   }
 
   async function publishExam(id: string) {
-    setExamNote('');
+    setExamNote(null);
     const { error: pErr } = await supabase.from('exams').update({ status: 'published' }).eq('id', id).eq('teacher_id', me.id);
-    setExamNote(pErr ? 'الامتحان ماتنشرش. جرّب تاني.' : 'الامتحان اتنشر.');
+    if (pErr) { setExamNote({ text: 'الامتحان ماتنشرش. جرّب تاني.', ok: false }); setPubFor(null); await refresh(); return; }
+    if (!pubGrant) {
+      setExamNote({ text: 'الامتحان اتنشر. لسه محتاج تدّي إذن من صفحة الطالب أو «إذن للكل» من الفصل.', ok: true });
+      setPubFor(null); await refresh(); return;
+    }
+    const { data, error } = await supabase.rpc('teacher_grant_exam_all', { p_exam_id: id });
+    if (error) {
+      setExamNote({ text: 'الامتحان اتنشر، بس الإذن ماحصلش. جرّب «إذن للكل» من الفصل.', ok: false });
+    } else {
+      const n = Number((data as { students?: number } | null)?.students ?? 0);
+      setExamNote({ text: `الامتحان اتنشر، والإذن اتوزّع على ${n} طالب.`, ok: true });
+    }
+    setPubFor(null);
+    await refresh();
+  }
+
+  async function setRelease(id: string, mode: 'immediate' | 'after_review') {
+    setExamNote(null);
+    const { data, error } = await supabase.rpc('teacher_set_results_release', { p_exam_id: id, p_mode: mode });
+    if (error) { setExamNote({ text: 'إعداد النتايج ماتغيرش. جرّب تاني.', ok: false }); return; }
+    const released = Number((data as { released?: number } | null)?.released ?? 0);
+    setExamNote(mode === 'immediate'
+      ? { text: released > 0 ? `النتايج بقت تظهر فورًا، واتفتح ${released} نتيجة قديمة.` : 'النتايج بقت تظهر فورًا للطالب بعد التسليم.', ok: true }
+      : { text: 'النتايج اتقفلت: مش هتظهر للطالب غير لما تفتحها.', ok: true });
+    await refresh();
+  }
+
+  async function releaseResults(id: string) {
+    setExamNote(null);
+    const { data, error } = await supabase.rpc('teacher_release_results', { p_exam_id: id });
+    if (error) { setExamNote({ text: 'النتايج ماتفتحتش. جرّب تاني.', ok: false }); return; }
+    const n = Number((data as { released?: number } | null)?.released ?? 0);
+    setExamNote({ text: n > 0 ? `النتايج اتفتحت لـ ${n} طالب.` : 'مفيش نتايج مستنية تفتح.', ok: n > 0 });
+    await refresh();
+  }
+
+  async function grantClass(id: string) {
+    setError(''); setExamNote(null);
+    const { data, error } = await supabase.rpc('teacher_grant_class', { p_classroom_id: id });
+    setConfirmGrantClass(null);
+    if (error) { setError('الإذن ماحصلش. جرّب تاني.'); return; }
+    const o = (data ?? {}) as { students?: number; exams?: number };
+    setExamNote({ text: `الإذن اتوزّع على ${o.students ?? 0} طالب في ${o.exams ?? 0} امتحان.`, ok: true });
     await refresh();
   }
 
   async function hideExam(id: string) {
-    setExamNote('');
+    setExamNote(null);
     const { error } = await supabase.from('exams').update({ status: 'draft' }).eq('id', id).eq('teacher_id', me.id);
-    setExamNote(error ? 'الامتحان ماختفاش. جرّب تاني.' : 'الامتحان اتخفي عن الطلاب، وتسليماتهم زي ما هي.');
+    setExamNote(error ? { text: 'الامتحان ماختفاش. جرّب تاني.', ok: false } : { text: 'الامتحان اتخفي عن الطلاب، وتسليماتهم زي ما هي.', ok: true });
     setConfirmExam(null); await refresh();
   }
 
   async function removeExam(id: string) {
-    setExamNote('');
+    setExamNote(null);
     const subs = exams.find((x) => x.id === id)?.exam_attempts?.[0]?.count ?? 0;
     if (subs > 0) {
-      setExamNote(`الامتحان ده فيه ${subs} تسليم من الطلاب، فمش بيتحذف عشان تسليماتهم متضيعش. تقدر تخفيه عنهم بدل الحذف.`);
+      setExamNote({ text: `الامتحان ده فيه ${subs} تسليم من الطلاب، فمش بيتحذف عشان تسليماتهم متضيعش. تقدر تخفيه عنهم بدل الحذف.`, ok: false });
       setConfirmExam(null);
       return;
     }
     const { error: qErr } = await supabase.from('exam_questions').delete().eq('exam_id', id);
-    if (qErr) { setExamNote('الامتحان ماحذفش: فيه أسئلة أو تسليمات مرتبطة بيه.'); setConfirmExam(null); return; }
+    if (qErr) { setExamNote({ text: 'الامتحان ماحذفش: فيه أسئلة أو تسليمات مرتبطة بيه.', ok: false }); setConfirmExam(null); return; }
     const { error: eErr } = await supabase.from('exams').delete().eq('id', id).eq('teacher_id', me.id);
-    setExamNote(eErr ? 'الامتحان ماحذفش: فيه تسليمات من الطلاب.' : 'الامتحان اتحذف.');
+    setExamNote(eErr ? { text: 'الامتحان ماحذفش: فيه تسليمات من الطلاب.', ok: false } : { text: 'الامتحان اتحذف.', ok: true });
     setConfirmExam(null); await refresh();
   }
 
@@ -407,6 +454,22 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     if (error) { setError('الطالب ماتضافش. جرّب تاني.'); return; }
     const row = Array.isArray(data) ? data[0] : data;
     setNewCode({ name: studentName, code: row?.student_code ?? '' });
+    await refresh();
+  }
+
+  async function addMany(classroomId: string, names: string[], gradeLevelId: string | null) {
+    setError(''); setNewCode(null); setBulk(null);
+    const made: { name: string; code: string }[] = [];
+    for (const n of names) {
+      const { data, error: addErr } = await supabase.rpc('teacher_create_student', {
+        p_name: n, p_classroom_id: classroomId, p_grade_level_id: gradeLevelId, p_phone: null,
+      });
+      if (addErr) continue;
+      const row = Array.isArray(data) ? data[0] : data;
+      made.push({ name: n, code: row?.student_code ?? '' });
+    }
+    setBulk(made);
+    if (made.length < names.length) setError(`اتضاف ${made.length} من ${names.length}. الباقي ماحصلش، جرّب تاني.`);
     await refresh();
   }
 
@@ -500,6 +563,16 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                     </div>
                   )}
                   <AddStudent onAdd={(n) => addStudent(c.id, n, c.grade_level_id)} />
+                  <AddMany onAdd={(names) => void addMany(c.id, names, c.grade_level_id)} />
+                  {confirmGrantClass === c.id ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                      <span style={{ fontSize: 12.5, color: '#25466f' }}>الإذن هيتوزّع على كل طلاب الفصل في كل الامتحانات المنشورة. متأكد؟</span>
+                      <button type="button" className="btn btn-primary" style={{ height: 34 }} onClick={() => void grantClass(c.id)}>وزّع الإذن</button>
+                      <button type="button" className="btn btn-ghost" style={{ height: 34 }} onClick={() => setConfirmGrantClass(null)}>إلغاء</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="btn btn-ghost" style={{ height: 34, marginTop: 8 }} onClick={() => setConfirmGrantClass(c.id)}>إذن للكل</button>
+                  )}
                 </div>
               ))}
             </div>
@@ -510,6 +583,25 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       {newCode && (
         <div className="card" style={{ marginTop: 16, padding: 16, borderColor: '#b9e0cd', background: '#f2fbf6' }}>
           <div style={{ fontSize: 14 }}>الطالب <b>{newCode.name}</b> اتضاف. كود دخوله: <b dir="ltr" style={{ letterSpacing: 2 }}>{newCode.code}</b></div>
+        </div>
+      )}
+
+      {bulk && bulk.length > 0 && (
+        <div className="card" style={{ marginTop: 16, padding: 16, borderColor: '#b9e0cd', background: '#f2fbf6' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>اتضاف {bulk.length} طالب. الأكواد:</div>
+            <button type="button" className="btn btn-ghost" style={{ height: 30, fontSize: 12.5 }}
+              onClick={() => { void navigator.clipboard.writeText(bulk.map((r) => r.name + ' — ' + r.code).join('\n')); }}>انسخ الكل</button>
+            <button type="button" className="btn btn-ghost" style={{ height: 30, fontSize: 12.5 }} onClick={() => setBulk(null)}>إخفاء</button>
+          </div>
+          <div style={{ marginTop: 10, display: 'grid', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
+            {bulk.map((r, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5 }}>
+                <span style={{ minWidth: 0 }}>{r.name}</span>
+                <b dir="ltr" className="code-pill" style={{ marginInlineStart: 'auto' }}>{r.code}</b>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -566,7 +658,8 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
             {exams.map((x) => {
               const a = avg[x.id];
               return (
-                <div key={x.id} style={{ border: '1px solid #eef1f6', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div key={x.id} style={{ border: '1px solid #eef1f6', borderRadius: 12, padding: 12, display: 'grid', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ fontWeight: 600 }}>{x.title}</div>
                   <span className="pill" style={{ background: x.status === 'published' || x.status === 'active' ? '#e9f7ef' : '#f2f4f8', color: x.status === 'published' || x.status === 'active' ? '#1f8a55' : '#5b6478' }}>{statusAr(x.status)}</span>
                   <span style={{ fontSize: 12.5, color: '#8a90a2' }}>{x.exam_questions?.[0]?.count ?? 0} سؤال · {x.duration_minutes} دقيقة · {Number(x.total_marks)} درجة</span>
@@ -603,11 +696,46 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                   ) : (
                     <span style={{ display: 'flex', gap: 6 }}>
                       {x.status !== 'published' && x.status !== 'active' && (
-                        <button type="button" className="btn btn-primary" style={{ height: 32 }} onClick={() => void publishExam(x.id)}>نشر</button>
+                        <button type="button" className="btn btn-primary" style={{ height: 32 }} onClick={() => { setExamNote(null); setPubFor(x.id); setPubGrant(true); }}>نشر</button>
                       )}
                       <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(x.id)}>حذف</button>
                     </span>
                   )}
+                  {pubFor === x.id && (
+                    <span style={{ flexBasis: '100%', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#f7faff', border: '1px solid #dbe7fb', borderRadius: 10, padding: '8px 10px' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#25466f', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={pubGrant} onChange={(e) => setPubGrant(e.target.checked)} />
+                        امنح الإذن لكل الطلاب
+                      </label>
+                      <span style={{ fontSize: 12, color: '#5b6478' }}>من غير الإذن الطالب مش هيشوف الامتحان.</span>
+                      <span style={{ display: 'flex', gap: 6, marginInlineStart: 'auto' }}>
+                        <button type="button" className="btn btn-primary" style={{ height: 32 }} onClick={() => void publishExam(x.id)}>انشر</button>
+                        <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setPubFor(null)}>إلغاء</button>
+                      </span>
+                    </span>
+                  )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', borderTop: '1px dashed #e8eef6', paddingTop: 8 }}>
+                    <span style={{ fontSize: 12.5, color: '#5b6478' }}>النتايج:</span>
+                    <button type="button" onClick={() => void setRelease(x.id, 'immediate')}
+                      className="pill" style={{ cursor: 'pointer', border: '1px solid ' + (x.results_release === 'immediate' ? '#9ed3b7' : '#d3dfec'), background: x.results_release === 'immediate' ? '#e9f7ef' : '#fff', color: x.results_release === 'immediate' ? '#1f8a55' : '#5b6478', padding: '5px 10px' }}>
+                      تظهر فورًا
+                    </button>
+                    <button type="button" onClick={() => void setRelease(x.id, 'after_review')}
+                      className="pill" style={{ cursor: 'pointer', border: '1px solid ' + (x.results_release !== 'immediate' ? '#f0cf8a' : '#d3dfec'), background: x.results_release !== 'immediate' ? '#fef7e6' : '#fff', color: x.results_release !== 'immediate' ? '#b45309' : '#5b6478', padding: '5px 10px' }}>
+                      تظهر لما أفتحها
+                    </button>
+                    {x.results_release !== 'immediate' && (
+                      <>
+                        <button type="button" className="btn btn-primary" style={{ height: 30, fontSize: 12.5 }} disabled={(x.exam_attempts?.[0]?.count ?? 0) === 0} onClick={() => void releaseResults(x.id)}>
+                          افتح النتايج{x.exam_attempts?.[0]?.count ? ` (${x.exam_attempts?.[0]?.count})` : ''}
+                        </button>
+                        {(x.exam_attempts?.[0]?.count ?? 0) > 0 && (
+                          <span style={{ fontSize: 12, color: '#b45309' }}>الطلاب مش شايفين نتايجهم لسه.</span>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -615,11 +743,17 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         )}
       </section>
 
-      {examNote && <div style={{ fontSize: 12.5, color: /اتنشر|اتحذف|اتخفي/.test(examNote) ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote}</div>}
+      {examNote && <div style={{ fontSize: 12.5, color: examNote.ok ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote.text}</div>}
 
       <Grading key={'grading-' + dataVersion} me={me} exams={exams} />
 
       <Reports key={'reports-' + dataVersion} exams={exams} />
+
+      <section id="password" className="card" style={{ marginTop: 16, padding: 18 }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>كلمة السر</h2>
+        <div style={{ fontSize: 12.5, color: '#718096', marginBottom: 14 }}>تغييرها من هنا شغّال من غير إيميل — محتاج كلمة السر الحالية بس.</div>
+        <ChangePassword sb={supabase} />
+      </section>
     </Shell>
   );
 }
@@ -938,6 +1072,32 @@ function AddStudent({ onAdd }: { onAdd: (name: string) => void }) {
       <input className="field" style={{ height: 36 }} placeholder="اسم الطالب" value={value} onChange={(e) => setValue(e.target.value)} />
       <button className="btn btn-ghost" style={{ height: 36 }}>إضافة</button>
     </form>
+  );
+}
+
+function AddMany({ onAdd }: { onAdd: (names: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const names = text.split('\n').map((x) => x.trim()).filter(Boolean);
+  const unique = Array.from(new Set(names));
+  if (!open) {
+    return <button type="button" className="btn btn-ghost" style={{ height: 34, marginTop: 8 }} onClick={() => setOpen(true)}>إضافة دفعة</button>;
+  }
+  return (
+    <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+      <textarea className="field" style={{ minHeight: 100, paddingTop: 10 }} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={'اسم في كل سطر\nمثال:\nأحمد محمد\nسارة علي'} aria-label="أسماء الطلاب، اسم في كل سطر" />
+      <div style={{ fontSize: 12.5, color: '#5b6478' }}>
+        {unique.length === 0
+          ? 'الصق الأسماء، اسم في كل سطر.'
+          : `هيتضاف ${unique.length} طالب${names.length !== unique.length ? ' (بعد شيل المكرر)' : ''}، وكل واحد هياخد كود.`}
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="btn btn-primary" style={{ height: 36 }} disabled={unique.length === 0}
+          onClick={() => { onAdd(unique); setText(''); setOpen(false); }}>ضيف {unique.length || ''}</button>
+        <button type="button" className="btn btn-ghost" style={{ height: 36 }} onClick={() => { setOpen(false); setText(''); }}>إلغاء</button>
+      </div>
+    </div>
   );
 }
 

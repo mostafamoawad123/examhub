@@ -58,6 +58,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const [grantAll, setGrantAll] = useState(true);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const optRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -162,7 +163,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
       else if (isText(q.type)) base.accepted = q.accepted.split(',').map((x) => x.trim()).filter(Boolean);
       return base;
     });
-    const { error: err } = await sb.rpc('teacher_create_exam', {
+    const { data: createdId, error: err } = await sb.rpc('teacher_create_exam', {
       p_title: title.trim(),
       p_grade_level_id: stageId || null,
       p_classroom_id: roomId || null,
@@ -177,7 +178,15 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
     });
     setBusy(false);
     if (err) { setError('الامتحان ماتعملش: ' + err.message); return; }
-    setOkMsg(asDraft ? 'الامتحان اتحفظ كمسودة.' : 'الامتحان اتنشر. لسه محتاج تدّي إذن الدخول للطلاب من قايمة الطلاب تحت، وإلا مش هيشوفوه.');
+    let msg = asDraft ? 'الامتحان اتحفظ كمسودة.' : 'الامتحان اتنشر.';
+    if (!asDraft && grantAll && createdId) {
+      const { data: g, error: gErr } = await sb.rpc('teacher_grant_exam_all', { p_exam_id: createdId as string });
+      const n = Number((g as { students?: number } | null)?.students ?? 0);
+      msg += gErr ? ' بس الإذن ماحصلش — ادّيه من «إذن للكل» في الفصل.' : ` والإذن اتوزّع على ${n} طالب.`;
+    } else if (!asDraft) {
+      msg += ' لسه محتاج تدّي إذن الدخول للطلاب وإلا مش هيشوفوه.';
+    }
+    setOkMsg(msg);
     setTitle(''); setQs([]); setDraft(blank());
     await onCreated();
   }
@@ -402,13 +411,17 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
       {error && <div style={{ marginTop: 12, fontSize: 13, color: '#a02b2b' }}>{error}</div>}
       {okMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#1f8a55' }}>{okMsg}</div>}
 
-      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className="btn btn-primary" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => void publishExam(false)}>
           {busy ? 'بيتحفظ…' : 'حفظ ونشر الامتحان'}
         </button>
         <button type="button" className="btn btn-ghost" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => void publishExam(true)}>
           حفظ كمسودة
         </button>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#25466f', cursor: 'pointer' }}>
+          <input type="checkbox" checked={grantAll} onChange={(e) => setGrantAll(e.target.checked)} />
+          امنح الإذن لكل الطلاب
+        </label>
       </div>
 
       <div style={{ marginTop: 14, display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 11.5, color: '#718096' }}>

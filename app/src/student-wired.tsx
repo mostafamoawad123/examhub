@@ -17,7 +17,7 @@ import type {
 import type { SaveState } from './student/ExamTaking';
 
 type Me = { id: string; role: 'admin' | 'teacher' | 'student'; name: string; teacher_id: string | null };
-type Screen = 'home' | 'exam' | 'results';
+type Screen = 'home' | 'exam' | 'results' | 'held';
 
 type RawExam = {
   id: string; title: string; status: string; duration_minutes: number; total_marks: number;
@@ -133,6 +133,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
   const [loading, setLoading] = useState(true);
   const [accessCount, setAccessCount] = useState<number | null>(null);
   const [resume, setResume] = useState<{ attemptId: string; examId: string } | null>(null);
+  const [held, setHeld] = useState<{ examTitle: string } | null>(null);
 
   useEffect(() => { void load(); }, [me.id]);
 
@@ -278,6 +279,12 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     setNotice(null);
     try { localStorage.removeItem(ACTIVE_KEY); } catch { /* ignore */ }
     const summary = (data ?? {}) as { score?: number; out_of?: number; percentage?: number; passed?: boolean; pending_manual?: number };
+    // the teacher may hold results: exam_results is only readable once it is released
+    if (!(await resultsReleased(session.attemptId))) {
+      setHeld({ examTitle: session.examTitle });
+      setScreen('held');
+      return true;
+    }
     await openResults(session.examId, session, summary);
     return true;
   }
@@ -331,6 +338,11 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
       .eq('student_id', me.id).eq('exam_id', examId).not('submitted_at', 'is', null)
       .order('submitted_at', { ascending: false }).limit(1).maybeSingle();
     const attemptId = att?.id ?? liveSession?.attemptId ?? null;
+    if (attemptId && !(await resultsReleased(attemptId))) {
+      setHeld({ examTitle: exam?.title ?? liveSession?.examTitle ?? 'امتحان' });
+      setScreen('held');
+      return;
+    }
     let questions: QuestionResult[] = [];
     if (attemptId) {
       const { data: aqs } = await sb.from('attempt_questions')
@@ -394,7 +406,13 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     setScreen('results');
   }
 
-  const home = () => { setScreen('home'); setSession(null); setRetryNote(null); void load(); };
+  /** true when the teacher has released this attempt's result (exam_results is RLS-gated on is_visible). */
+  async function resultsReleased(attemptId: string): Promise<boolean> {
+    const { data } = await sb.from('exam_results').select('id').eq('attempt_id', attemptId).maybeSingle();
+    return !!data;
+  }
+
+  const home = () => { setScreen('home'); setSession(null); setRetryNote(null); setHeld(null); void load(); };
 
   const goTab = (tab: StudentTab) => {
     if (tab === 'results') {
@@ -430,6 +448,21 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
 
   if (!loading && accessCount === 0 && exams.length === 0 && recent.length === 0) {
     return <StudentWaiting onOut={onOut} />;
+  }
+
+  if (screen === 'held' && held) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '28px 16px', background: '#f4f7fb' }}>
+        <div className="card" style={{ padding: 26, maxWidth: 460, textAlign: 'center', display: 'grid', gap: 14, background: '#fff' }}>
+          <div style={{ width: 52, height: 52, borderRadius: 14, background: '#fff8ea', color: '#b45309', display: 'grid', placeItems: 'center', margin: '0 auto', fontSize: 24 }}>⏳</div>
+          <div style={{ fontSize: 19, fontWeight: 800, color: '#142b4a' }}>النتيجة لسه مش متاحة</div>
+          <div style={{ fontSize: 14, color: '#5b6478', lineHeight: 1.9 }}>
+            تسليم <b>{held.examTitle}</b> وصل. معلمك هيفتح النتايج لما يخلّص تصحيحها، وهتلاقيها هنا بعدها.
+          </div>
+          <button className="btn btn-primary" onClick={home}>رجوع للرئيسية</button>
+        </div>
+      </div>
+    );
   }
 
   if (screen === 'results' && result) {
