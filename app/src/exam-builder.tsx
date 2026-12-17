@@ -51,7 +51,6 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [attempts, setAttempts] = useState('1');
-  const [publish, setPublish] = useState(true);
   const [qs, setQs] = useState<QB[]>([]);
   const [draft, setDraft] = useState<QB>(blank());
   const [editing, setEditing] = useState<string | null>(null);
@@ -146,7 +145,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
     setErrors([]);
   }
 
-  async function publishExam() {
+  async function publishExam(asDraft: boolean) {
     setError(''); setOkMsg('');
     if (!title.trim()) { setError('اكتب عنوان الامتحان.'); return; }
     const pending = draft.text.trim() || draft.options.some((o) => o.text.trim());
@@ -170,7 +169,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
       p_duration: Number(duration) || 45,
       p_pass: Number(pass) || 0,
       p_questions: payload,
-      p_publish: publish,
+      p_publish: !asDraft,
       p_subject_id: subjectId || null,
       p_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
       p_ends_at: endsAt ? new Date(endsAt).toISOString() : null,
@@ -178,7 +177,7 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
     });
     setBusy(false);
     if (err) { setError('الامتحان ماتعملش: ' + err.message); return; }
-    setOkMsg(publish ? 'الامتحان اتنشر وظهر للطلاب.' : 'الامتحان اتحفظ كمسودة.');
+    setOkMsg(asDraft ? 'الامتحان اتحفظ كمسودة.' : 'الامتحان اتنشر وظهر للطلاب.');
     setTitle(''); setQs([]); setDraft(blank());
     await onCreated();
   }
@@ -404,10 +403,10 @@ export function ExamBuilder({ sb, stages, classes, subjects, onCreated }: {
       {okMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#1f8a55' }}>{okMsg}</div>}
 
       <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-primary" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => { setPublish(true); void publishExam(); }}>
+        <button type="button" className="btn btn-primary" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => void publishExam(false)}>
           {busy ? 'بيتحفظ…' : 'حفظ ونشر الامتحان'}
         </button>
-        <button type="button" className="btn btn-ghost" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => { setPublish(false); void publishExam(); }}>
+        <button type="button" className="btn btn-ghost" style={{ height: 44, padding: '0 20px' }} disabled={busy} onClick={() => void publishExam(true)}>
           حفظ كمسودة
         </button>
       </div>

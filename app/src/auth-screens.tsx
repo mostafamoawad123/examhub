@@ -81,10 +81,10 @@ function BackBar({ label, onBack }: { label: string; onBack: () => void }) {
   );
 }
 
-function Field({ id, label, children, error }: { id: string; label: string; children: React.ReactNode; error?: string }) {
+function Field({ id, label, children, error, required = true }: { id: string; label: string; children: React.ReactNode; error?: string; required?: boolean }) {
   return (
     <div>
-      <label className="label" htmlFor={id}>{label} <span style={{ color: '#d64545' }}>*</span></label>
+      <label className="label" htmlFor={id}>{label} {required ? <span style={{ color: '#d64545' }}>*</span> : null}</label>
       {children}
       {error ? <div style={{ color: '#c02b2b', fontSize: 12.5, marginTop: 6 }}>{error}</div> : null}
     </div>
@@ -109,10 +109,50 @@ function AuthShell({ title, sub, children, onBack }: { title: string; sub: strin
   );
 }
 
+function ResetForm({ sb, onBack }: { sb: SupabaseClient; onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    if (!email.includes('@')) { setBusy(false); setError('اكتب إيميل صح.'); return; }
+    const { error: err } = await sb.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + window.location.pathname,
+    });
+    setBusy(false);
+    if (err) { setError('إرسال الإيميل مش متاح دلوقتي. كلّم معلمك.'); return; }
+    setSent(true);
+  }
+
+  return (
+    <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.9 }}>
+        اكتب إيميلك، ولو الإيميل ده متسجل هيوصلك لينك تعيّن بيه كلمة سر جديدة.
+      </div>
+      <Field id="r-mail" label="البريد الإلكتروني">
+        <input id="r-mail" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </Field>
+      {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
+      {sent ? (
+        <div style={{ background: '#f2fbf6', border: '1px solid #b9e0cd', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#1f8a55', lineHeight: 1.9 }}>
+          لو الإيميل متسجل، اللينك في السكة. راجع صندوق الوارد (والسبام) وارجع ادخل.
+        </div>
+      ) : (
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'بيبعت…' : 'ابعت لينك تغيير كلمة السر'}</button>
+      )}
+      <button type="button" className="btn btn-ghost" onClick={onBack}>رجوع للدخول</button>
+    </form>
+  );
+}
+
 type Stage = { id: string; name: string };
 
 export function StudentAuth({ sb, onDone, onBack }: Props) {
-  const [mode, setMode] = useState<'login' | 'signup' | 'code'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'code' | 'reset'>('login');
+  const [confirmTo, setConfirmTo] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -141,10 +181,24 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
     if (!email.includes('@')) { setBusy(false); setError('اكتب إيميل صح.'); return; }
     if (password.length < 8) { setBusy(false); setError('كلمة السر لازم 8 حروف على الأقل.'); return; }
     const { data, error: signErr } = await sb.auth.signUp({ email: email.trim(), password });
-    if (signErr) { setBusy(false); setError(signErr.message.includes('registered') ? 'الإيميل ده متسجل قبل كده.' : 'التسجيل ماحصلش. جرّب تاني.'); return; }
-    if (!data.session) { setBusy(false); setError('التسجيل محتاج تأكيد الإيميل، وده مش متظبط. جرّب تاني بعد شوية.'); return; }
+    if (signErr) {
+      setBusy(false);
+      const m = signErr.message.toLowerCase();
+      setError(
+        m.includes('registered') || m.includes('already')
+          ? 'الإيميل ده متسجل قبل كده.'
+          : m.includes('rate limit')
+            ? 'إرسال إيميلات التأكيد واقف دلوقتي. جرّب بعد شوية أو كلّم معلمك.'
+            : 'التسجيل ماحصلش. جرّب تاني.',
+      );
+      return;
+    }
+    // keep the signup details so the account can be finished after the student confirms the email
+    try { localStorage.setItem('ehs.pendingSignup', JSON.stringify({ name: name.trim(), gradeId: stageId || null })); } catch { /* storage full or blocked */ }
+    if (!data.session) { setBusy(false); setConfirmTo(email.trim()); return; }
     const { error: regErr } = await sb.rpc('student_register', { p_name: name.trim(), p_grade_level_id: stageId || null });
     if (regErr) { setBusy(false); setError('التسجيل ماحصلش. جرّب تاني.'); return; }
+    try { localStorage.removeItem('ehs.pendingSignup'); } catch { /* ignore */ }
     await onDone(); setBusy(false);
   }
 
@@ -162,6 +216,28 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
     const { error } = await sb.rpc('student_claim_code', { p_code: clean });
     if (error) { await sb.auth.signOut(); setBusy(false); setError('الكود مش موجود. راجع كودك مع معلمك.'); return; }
     await onDone(); setBusy(false);
+  }
+
+  if (confirmTo) {
+    return (
+      <AuthShell title="فعّل حسابك" sub="خطوة واحدة فاضلة قبل ما تدخل" onBack={onBack}>
+        <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.9 }}>
+          بعتنالك لينك تأكيد على <bdi dir="ltr">{confirmTo}</bdi>. افتح اللينك من الإيميل، وبعدها ادخل بحسابك وهتلاقي حسابك جاهز.
+        </div>
+        <div style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.8 }}>
+          مش لاقي الإيميل؟ بص في السبام، أو استنى شوية وجرّب تاني.
+        </div>
+        <button className="btn btn-primary" onClick={() => { setConfirmTo(null); setMode('login'); setPassword(''); }}>رجعت — دخول</button>
+      </AuthShell>
+    );
+  }
+
+  if (mode === 'reset') {
+    return (
+      <AuthShell title="نسيت كلمة السر" sub="هنبعتلك لينك تعيّن بيه كلمة سر جديدة." onBack={onBack}>
+        <ResetForm sb={sb} onBack={() => setMode('login')} />
+      </AuthShell>
+    );
   }
 
   return (
@@ -185,6 +261,10 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
           </Field>
           {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
           <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
+          <button type="button" onClick={() => { setError(''); setMode('reset'); }}
+            style={{ background: 'none', border: 0, color: BLUE, fontSize: 13, cursor: 'pointer', padding: 0 }}>
+            نسيت كلمة السر؟
+          </button>
         </form>
       )}
 
@@ -196,11 +276,16 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
           <Field id="s-mail2" label="البريد الإلكتروني">
             <input id="s-mail2" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           </Field>
-          <Field id="s-stage" label="الصف الدراسي">
-            <select id="s-stage" className="field" value={stageId} onChange={(e) => setStageId(e.target.value)}>
-              <option value="">اختار الصف</option>
+          <Field id="s-stage" label="الصف الدراسي" required={stages.length > 0}>
+            <select id="s-stage" className="field" value={stageId} onChange={(e) => setStageId(e.target.value)} disabled={stages.length === 0}>
+              <option value="">{stages.length ? 'اختار الصف' : 'مش متاح دلوقتي'}</option>
               {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
+            {stages.length === 0 ? (
+              <div style={{ fontSize: 12, color: MUTED, marginTop: 6, lineHeight: 1.8 }}>
+                قائمة الصفوف مش متاحة دلوقتي. تقدر تسجل وتحدد صفك مع معلمك بعدين.
+              </div>
+            ) : null}
           </Field>
           <Field id="s-pass2" label="كلمة السر">
             <input id="s-pass2" className="field" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
@@ -229,6 +314,7 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reset, setReset] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -236,6 +322,14 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (error) { setBusy(false); setError('الإيميل أو كلمة السر مش صح.'); return; }
     await onDone(); setBusy(false);
+  }
+
+  if (reset) {
+    return (
+      <AuthShell title="نسيت كلمة السر" sub="هنبعتلك لينك تعيّن بيه كلمة سر جديدة." onBack={onBack}>
+        <ResetForm sb={sb} onBack={() => setReset(false)} />
+      </AuthShell>
+    );
   }
 
   return (
@@ -249,6 +343,10 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
         </Field>
         {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
+        <button type="button" onClick={() => { setError(''); setReset(true); }}
+          style={{ background: 'none', border: 0, color: BLUE, fontSize: 13, cursor: 'pointer', padding: 0 }}>
+          نسيت كلمة السر؟
+        </button>
       </form>
     </AuthShell>
   );

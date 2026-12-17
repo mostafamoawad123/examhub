@@ -17,6 +17,7 @@ export function QuestionBank({ sb, teacherId, stages }: { sb: SupabaseClient; te
   const [type, setType] = useState('');
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState('');
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   useEffect(() => { void load(); }, [teacherId]);
 
@@ -77,7 +78,16 @@ export function QuestionBank({ sb, teacherId, stages }: { sb: SupabaseClient; te
               </div>
               <span className="pill" style={{ background: '#eef3fe', color: '#2563eb' }}>{TYPE_AR[r.type] ?? r.type}</span>
               <span className="pill" style={{ background: '#f2f4f8', color: '#5b6478' }}>{DIFF_AR[r.difficulty ?? 'medium'] ?? 'متوسط'}</span>
-              <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => void remove(r.id)}>حذف</button>
+              {confirmId === r.id ? (
+                <>
+                  <span style={{ fontSize: 12, color: '#a02b2b' }}>متأكد؟</span>
+                  <button type="button" className="btn btn-ghost" style={{ height: 32, color: '#a02b2b' }}
+                    onClick={() => { setConfirmId(null); void remove(r.id); }}>احذف</button>
+                  <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmId(null)}>إلغاء</button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmId(r.id)}>حذف</button>
+              )}
             </div>
           ))}
         </div>

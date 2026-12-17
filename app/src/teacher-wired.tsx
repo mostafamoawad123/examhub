@@ -62,6 +62,7 @@ export function GrantAccessPanel({ sb, teacherId, studentId, onBack }: {
 
   async function grant(id: string) {
     setNote('');
+    if (exams.length === 0) { setNote('مفيش امتحانات منشورة تدّيها إذن دلوقتي. انشر امتحان الأول.'); return; }
     for (const e of exams) {
       const { error } = await sb.rpc('grant_exam_access', { p_exam_id: e.id, p_student_id: id });
       if (error) { setNote('الإذن ماحصلش. جرّب تاني.'); throw error; }

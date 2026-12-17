@@ -26,6 +26,7 @@ export default function App() {
   const [door, setDoor] = useState<Door>('none');
   const [setupToken, setSetupToken] = useState<string | null>(null);
   const [setup, setSetup] = useState<SetupState | null>(null);
+  const [noProfile, setNoProfile] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -42,18 +43,47 @@ export default function App() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setLoading(false); return; }
     const { data } = await supabase.from('users').select('id, role, name, teacher_id').eq('auth_id', auth.user.id).maybeSingle();
-    const row = (data as Me) ?? null;
+    let row = (data as Me) ?? null;
+
+    // a student who signed up while email confirmation was on: finish the registration now
+    if (!row) {
+      let pending: { name?: string; gradeId?: string | null } | null = null;
+      try { const raw = localStorage.getItem('ehs.pendingSignup'); pending = raw ? JSON.parse(raw) : null; } catch { pending = null; }
+      if (pending?.name) {
+        const { error: regErr } = await supabase.rpc('student_register', { p_name: pending.name, p_grade_level_id: pending.gradeId ?? null });
+        if (!regErr) {
+          try { localStorage.removeItem('ehs.pendingSignup'); } catch { /* ignore */ }
+          const again = await supabase.from('users').select('id, role, name, teacher_id').eq('auth_id', auth.user.id).maybeSingle();
+          row = (again.data as Me) ?? null;
+        }
+      }
+    }
+
     if (row && (row.role as string) === 'admin') {
       await supabase.auth.signOut();
       setMe(null);
       setLoading(false);
       return;
     }
+    setNoProfile(row ? null : (auth.user.email ?? ''));
     setMe(row);
     setLoading(false);
   }
 
   if (loading) return <Center>بنجهّز حسابك…</Center>;
+  if (!me && noProfile !== null) {
+    return (
+      <Center>
+        <div style={{ maxWidth: 420, textAlign: 'center', display: 'grid', gap: 12 }}>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>حسابك محتاج تفعيل</div>
+          <div style={{ fontSize: 13.5, color: '#5b6478', lineHeight: 1.9 }}>
+            دخلت بإيميل <bdi dir="ltr">{noProfile || '—'}</bdi> بس لسه مفيش حساب مربوط بيه. اطلب من معلمك يفعّله، أو اخرج وجرّب حساب تاني.
+          </div>
+          <button className="btn btn-ghost" onClick={() => { void supabase.auth.signOut(); setNoProfile(null); }}>خروج</button>
+        </div>
+      </Center>
+    );
+  }
   if (!me) {
     if (setupToken) return <TeacherSetup sb={supabase} token={setupToken} onDone={loadMe} onBack={() => { setSetupToken(null); window.history.replaceState({}, '', window.location.pathname); setDoor('teacher'); }} />;
     if (door === 'student') return <StudentAuth sb={supabase} onDone={loadMe} onBack={() => setDoor('none')} />;
@@ -295,6 +325,8 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>لوحة تحكم المعلم</h1>
         <div style={{ fontSize: 13, color: '#718096', marginTop: 4 }}>تابع طلابك وامتحاناتك من مكان واحد</div>
       </div>
+      <ShareLink />
+
       <div className="stats-grid">
         <Stat label="الفصول" value={classes.length} />
         <Stat label="الطلاب" value={students.length} />
@@ -610,7 +642,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
   }
 
   return (
-    <section className="card" style={{ marginTop: 16, padding: 18 }}>
+    <section id="reports" className="card" style={{ marginTop: 16, padding: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0, fontSize: 16 }}>التقارير</h2>
         <span style={{ fontSize: 12.5, color: '#8a90a2' }}>نتائج الامتحان طالب طالب</span>
@@ -701,6 +733,33 @@ function Reports({ exams }: { exams: ExamRow[] }) {
 
 function statusAr(s: string) {
   return ({ draft: 'مسودة', scheduled: 'مجدول', published: 'منشور', active: 'شغال', finished: 'منتهي', archived: 'مؤرشف' } as Record<string, string>)[s] ?? s;
+}
+
+function ShareLink() {
+  const url = window.location.origin + window.location.pathname;
+  const [copied, setCopied] = useState(false);
+  return (
+    <section className="card" style={{ marginTop: 16, padding: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+        <h2 style={{ margin: 0, fontSize: 16 }}>لينك الطلاب</h2>
+        <span style={{ fontSize: 12.5, color: '#8a90a2' }}>ابعت اللينك ده لطلابك، بيفتح باب الطالب</span>
+      </div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <input className="field" dir="ltr" readOnly value={url} aria-label="لينك الطلاب"
+          onFocus={(e) => e.currentTarget.select()} style={{ flex: '1 1 260px' }} />
+        <button type="button" className="btn btn-primary" style={{ height: 42, padding: '0 18px' }}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2000);
+            } catch { setCopied(false); }
+          }}>
+          {copied ? 'اتنسخ' : 'نسخ اللينك'}
+        </button>
+      </div>
+    </section>
+  );
 }
 
 function AddStudent({ onAdd }: { onAdd: (name: string) => void }) {
