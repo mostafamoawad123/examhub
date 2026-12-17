@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { StudentHome, ExamTaking, StudentResults } from './student';
+import { StudentWaiting } from './auth-screens';
 import type {
   AnswerMap,
   AnswerValue,
@@ -45,6 +46,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
   const [answers, setAnswers] = useState<AnswerMap>({});
   const revision = useRef<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [accessCount, setAccessCount] = useState<number | null>(null);
 
   useEffect(() => { void load(); }, [me.id]);
 
@@ -64,11 +66,14 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
     }
     setStudent({ id: me.id, name: me.name, studentCode: prof?.student_code ?? '', stageName, classroomName });
 
+    const { data: acc } = await sb.from('exam_access').select('exam_id').eq('student_id', me.id);
+    const granted = new Set(((acc as { exam_id: string }[]) ?? []).map((r) => r.exam_id));
+    setAccessCount(granted.size);
     const { data: ex } = await sb.from('exams')
       .select('id, title, status, duration_minutes, total_marks, starts_at, ends_at, exam_questions(count), subjects(name)')
       .in('status', ['published', 'active']).order('created_at', { ascending: false });
     const now = Date.now();
-    const mapped: StudentExam[] = ((ex as unknown as RawExam[]) ?? []).map((row) => {
+    const mapped: StudentExam[] = ((ex as unknown as RawExam[]) ?? []).filter((row) => granted.has(row.id)).map((row) => {
       const starts = row.starts_at ? new Date(row.starts_at).getTime() : null;
       const ends = row.ends_at ? new Date(row.ends_at).getTime() : null;
       const status: StudentExam['status'] = starts && now < starts ? 'upcoming' : ends && now > ends ? 'closed' : 'available';
@@ -259,6 +264,10 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
         onSignOut={onOut}
       />
     );
+  }
+
+  if (!loading && accessCount === 0 && exams.length === 0 && recent.length === 0) {
+    return <StudentWaiting onOut={onOut} />;
   }
 
   if (screen === 'results' && result) {
