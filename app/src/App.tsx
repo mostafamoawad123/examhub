@@ -335,10 +335,23 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     await refresh();
   }
 
+  async function hideExam(id: string) {
+    setExamNote('');
+    const { error } = await supabase.from('exams').update({ status: 'draft' }).eq('id', id).eq('teacher_id', me.id);
+    setExamNote(error ? 'الامتحان ماختفاش. جرّب تاني.' : 'الامتحان اتخفي عن الطلاب، وتسليماتهم زي ما هي.');
+    setConfirmExam(null); await refresh();
+  }
+
   async function removeExam(id: string) {
     setExamNote('');
+    const subs = exams.find((x) => x.id === id)?.exam_attempts?.[0]?.count ?? 0;
+    if (subs > 0) {
+      setExamNote(`الامتحان ده فيه ${subs} تسليم من الطلاب، فمش بيتحذف عشان تسليماتهم متضيعش. تقدر تخفيه عنهم بدل الحذف.`);
+      setConfirmExam(null);
+      return;
+    }
     const { error: qErr } = await supabase.from('exam_questions').delete().eq('exam_id', id);
-    if (qErr) { setExamNote('الامتحان ماحذفش: فيه أسئلة أو تسليمات مرتبطة بيه.'); return; }
+    if (qErr) { setExamNote('الامتحان ماحذفش: فيه أسئلة أو تسليمات مرتبطة بيه.'); setConfirmExam(null); return; }
     const { error: eErr } = await supabase.from('exams').delete().eq('id', id).eq('teacher_id', me.id);
     setExamNote(eErr ? 'الامتحان ماحذفش: فيه تسليمات من الطلاب.' : 'الامتحان اتحذف.');
     setConfirmExam(null); await refresh();
@@ -531,11 +544,19 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                     {x.exam_attempts?.[0]?.count ?? 0} تسليم{a ? ` · متوسط ${Math.round(a.sum / Math.max(a.n, 1))}%` : ''}
                   </span>
                   {confirmExam === x.id ? (
-                    <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12.5, color: '#a02b2b' }}>حذف الامتحان؟</span>
-                      <button type="button" className="btn btn-ghost" style={{ height: 32, color: '#a02b2b' }} onClick={() => void removeExam(x.id)}>احذف</button>
-                      <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(null)}>إلغاء</button>
-                    </span>
+                    (x.exam_attempts?.[0]?.count ?? 0) > 0 ? (
+                      <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12.5, color: '#b45309' }}>الامتحان فيه {x.exam_attempts?.[0]?.count ?? 0} تسليم — الحذف هيضيع تسليمات الطلاب. تخفيه عنهم بدل كده؟</span>
+                        <button type="button" className="btn btn-ghost" style={{ height: 32, color: '#b45309' }} onClick={() => void hideExam(x.id)}>اخفيه عن الطلاب</button>
+                        <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(null)}>إلغاء</button>
+                      </span>
+                    ) : (
+                      <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12.5, color: '#a02b2b' }}>حذف الامتحان؟</span>
+                        <button type="button" className="btn btn-ghost" style={{ height: 32, color: '#a02b2b' }} onClick={() => void removeExam(x.id)}>احذف</button>
+                        <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(null)}>إلغاء</button>
+                      </span>
+                    )
                   ) : (
                     <span style={{ display: 'flex', gap: 6 }}>
                       {x.status !== 'published' && x.status !== 'active' && (
@@ -551,7 +572,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
         )}
       </section>
 
-      {examNote && <div style={{ fontSize: 12.5, color: examNote.includes('اتنشر') || examNote.includes('اتحذف') ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote}</div>}
+      {examNote && <div style={{ fontSize: 12.5, color: /اتنشر|اتحذف|اتخفي/.test(examNote) ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote}</div>}
 
       <Grading me={me} exams={exams} />
 
