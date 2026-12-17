@@ -9,7 +9,8 @@
 -- Assumptions about the existing schema are marked UNVERIFIED: we do not have
 -- the project's migrations, so every table and column name below was read from
 -- the client code or from the live PostgREST surface, not from a schema dump.
--- See the review notes for the list and for what still needs confirming.
+-- The publication link itself is attempt-level: exam_results.attempt_id, whose
+-- existence was confirmed by probing the live table.
 
 create or replace function public.student_attempt_result(p_attempt_id uuid)
 returns jsonb
@@ -61,13 +62,15 @@ begin
   where a.id = p_attempt_id
     and a.student_id = v_student          -- the caller owns the attempt
     and a.submitted_at is not null        -- and has submitted it
-    -- UNVERIFIED: a result counts as published when its exam_results row exists
-    -- with released_at set. If publication is tracked another way (for example a
-    -- released flag or exams.status), this predicate is the line to change.
+    -- Publication is per attempt, not per student and exam: a student can sit the
+    -- same exam more than once, and releasing one attempt must not release the
+    -- others. The link is exam_results.attempt_id, which exists on the live table.
+    -- A row with a null attempt_id (older rows) cannot release anything: those
+    -- attempts fail closed and get no model answers.
     and exists (
       select 1
       from public.exam_results r
-      where r.exam_id = a.exam_id
+      where r.attempt_id = a.id
         and r.student_id = a.student_id
         and r.released_at is not null
     );
