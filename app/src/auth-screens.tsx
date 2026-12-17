@@ -10,7 +10,21 @@ const NAVY = '#142b4a';
 const BLUE = '#2563eb';
 const MUTED = '#5b6478';
 
-function Brand({ small, light, center }: { small?: boolean; light?: boolean; center?: boolean }) {
+function Brand({ small, light, center, stacked }: { small?: boolean; light?: boolean; center?: boolean; stacked?: boolean }) {
+  const size = stacked ? 78 : small ? 36 : 42;
+  if (stacked) {
+    return (
+      <div style={{ display: 'grid', justifyItems: 'center', gap: 10, textAlign: 'center' }}>
+        <span style={{ width: size, height: size, borderRadius: '50%', overflow: 'hidden', background: '#fff', display: 'block', boxShadow: '0 8px 22px rgba(10, 24, 45, .20)' }}>
+          <img src={logoUrl} alt="سنتر التميز التعليمي" width={size} height={size} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+        </span>
+        <div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: light ? '#fff' : NAVY, lineHeight: 1.2 }}>سنتر التميز</div>
+          <div style={{ fontSize: 12.5, color: light ? '#8bb4ff' : MUTED, marginTop: 4 }}>منصة امتحانات لمعلّم واحد</div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: center ? 'center' : 'flex-start' }}>
       <span style={{ width: small ? 36 : 42, height: small ? 36 : 42, borderRadius: '50%', overflow: 'hidden', background: '#fff', display: 'block', boxShadow: '0 2px 8px rgba(10, 24, 45, .18)' }}>
@@ -101,11 +115,11 @@ function Field({ id, label, children, error, required = true }: { id: string; la
 function AuthShell({ title, sub, children, onBack, tone }: { title: string; sub: string; children: React.ReactNode; onBack: () => void; tone?: 'student' }) {
   const light = tone === 'student';
   return (
-    <div className={light ? 'door-student' : undefined} style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
+    <div className={light ? 'door-student' : undefined} style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '22px 18px' }}>
       <div style={{ width: '100%', maxWidth: 460 }}>
         <BackBar label="رجوع" onBack={onBack} light={light} />
-        <Brand small center light={light} />
-        <div className="card" style={{ padding: 24, marginTop: 18, display: 'grid', gap: 14 }}>
+        <Brand stacked center light={light} />
+        <div className="card" style={{ padding: 24, marginTop: 16, display: 'grid', gap: 14 }}>
           <div>
             <div style={{ fontSize: 19, fontWeight: 800, color: NAVY }}>{title}</div>
             <div style={{ fontSize: 13.5, color: MUTED, marginTop: 6 }}>{sub}</div>
