@@ -352,34 +352,92 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
 }
 
 export function TeacherSetup({ sb, token, onDone, onBack }: Props & { token: string }) {
+  const [mode, setMode] = useState<'create' | 'signin'>('create');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError('');
-    if (!name.trim()) { setBusy(false); setError('اكتب اسمك.'); return; }
-    if (!email.includes('@')) { setBusy(false); setError('اكتب إيميل صح.'); return; }
-    if (password.length < 8) { setBusy(false); setError('كلمة السر لازم 8 حروف على الأقل.'); return; }
-    const { data, error: signErr } = await sb.auth.signUp({ email: email.trim(), password });
-    if (signErr) { setBusy(false); setError('التسجيل ماحصلش. جرّب تاني.'); return; }
-    if (!data.session) { setBusy(false); setError('التسجيل محتاج تأكيد الإيميل، وده مش متظبط.'); return; }
+  /** The setup link is spent only here, and only when the claim succeeds. */
+  async function claim(): Promise<boolean> {
     const { error: claimErr } = await sb.rpc('teacher_claim', { p_token: token, p_name: name.trim() });
     if (claimErr) {
-      await sb.auth.signOut();
-      setBusy(false);
+      // the session and the link both stay as they are, so a second try is possible
       setError(claimErr.message.includes('already_claimed') ? 'اللينك ده اتستخدم قبل كده.' : 'لينك الإعداد مش صح.');
-      return;
+      return false;
     }
-    await onDone(); setBusy(false);
+    return true;
   }
 
+  function valid(): boolean {
+    if (!name.trim()) { setError('اكتب اسمك.'); return false; }
+    if (!email.includes('@')) { setError('اكتب إيميل صح.'); return false; }
+    if (password.length < 8) { setError('كلمة السر لازم 8 حروف على الأقل.'); return false; }
+    return true;
+  }
+
+  function toSignIn(message: string) {
+    setMode('signin');
+    setPassword('');
+    setNote('');
+    setError(message);
+  }
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(''); setNote('');
+    if (!valid()) { setBusy(false); return; }
+    const { data, error: signErr } = await sb.auth.signUp({ email: email.trim(), password });
+    if (signErr) {
+      setBusy(false);
+      const m = signErr.message.toLowerCase();
+      if (m.includes('registered') || m.includes('already')) {
+        toSignIn('الإيميل ده عنده حساب بالفعل. ادخل بكلمة السر بتاعته وهنكمّل تفعيل حساب المعلم.');
+        return;
+      }
+      setError('التسجيل ماحصلش. جرّب تاني.');
+      return;
+    }
+    if (!data.session) {
+      // confirmation is on: the link stays valid, and the account finishes on the next sign-in
+      setBusy(false);
+      setNote('بعتنالك لينك تأكيد على ' + email.trim() + '. افتح اللينك وبعدها ادخل من هنا بكلمة السر، وهنكمّل التفعيل.');
+      setMode('signin');
+      setPassword('');
+      return;
+    }
+    const ok = await claim();
+    setBusy(false);
+    if (ok) await onDone();
+  }
+
+  async function signin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(''); setNote('');
+    if (!valid()) { setBusy(false); return; }
+    const { error: signErr } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    if (signErr) {
+      setBusy(false);
+      setError('الإيميل أو كلمة السر مش صح.');
+      return;
+    }
+    // signed in with an account that already existed: finish activation with the same single-use link
+    const ok = await claim();
+    setBusy(false);
+    if (ok) await onDone();
+  }
+
+  const creating = mode === 'create';
+
   return (
-    <AuthShell title="إعداد حساب المعلم" sub="ده اللينك اللي بيفتح حساب المعلم مرة واحدة. بعد كده بيتقفل." onBack={onBack}>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+    <AuthShell
+      title={creating ? 'إعداد حساب المعلم' : 'تفعيل حساب المعلم'}
+      sub={creating ? 'ده اللينك اللي بيفتح حساب المعلم مرة واحدة. بعد كده بيتقفل.' : 'ادخل بالحساب اللي عنده الإيميل ده، وهنكمّل التفعيل باللينك.'}
+      onBack={onBack}
+    >
+      <form onSubmit={creating ? create : signin} style={{ display: 'grid', gap: 14 }}>
         <Field id="t-name" label="اسمك">
           <input id="t-name" className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         </Field>
@@ -387,10 +445,24 @@ export function TeacherSetup({ sb, token, onDone, onBack }: Props & { token: str
           <input id="t-mail" className="field" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </Field>
         <Field id="t-pass2" label="كلمة السر">
-          <input id="t-pass2" className="field" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <input id="t-pass2" className="field" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? 'new-password' : 'current-password'} />
         </Field>
+        {note && (
+          <div style={{ background: '#f2fbf6', border: '1px solid #b9e0cd', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#1f8a55', lineHeight: 1.9 }}>
+            {note}
+          </div>
+        )}
         {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'بيفعّل…' : 'فعّل حساب المعلم'}</button>
+        <button className="btn btn-primary" disabled={busy}>
+          {busy ? 'بيفعّل…' : creating ? 'فعّل حساب المعلم' : 'ادخل وكمّل التفعيل'}
+        </button>
+        <button type="button" onClick={() => { setError(''); setNote(''); setMode(creating ? 'signin' : 'create'); setPassword(''); }}
+          style={{ background: 'none', border: 0, color: BLUE, fontSize: 13, cursor: 'pointer', padding: 0 }}>
+          {creating ? 'الإيميل ده عنده حساب بالفعل؟ ادخل بيه' : 'مفيش حساب بالإيميل ده؟ اعمله من هنا'}
+        </button>
+        <div style={{ fontSize: 12, color: MUTED, lineHeight: 1.8 }}>
+          اللينك بيتستخدم مرة واحدة، وبيتحرق وقت التفعيل بس. الدخول لوحده مش بيحرقه.
+        </div>
       </form>
     </AuthShell>
   );
