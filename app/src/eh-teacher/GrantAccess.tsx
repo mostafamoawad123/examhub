@@ -48,11 +48,11 @@ function GrantAccessScreen({ student, publishedExams, access, onGrant, chrome, o
         <div className="eh-access-status"><p>حالة الإذن</p><DotBadge tone={tone}>{granted ? 'مسموح له' : 'من غير إذن'}</DotBadge></div>
         <section className="eh-access-scope">
           <h2>السماح بدخول الامتحانات</h2>
-          <p>بيغطي كل الامتحانات المنشورة</p>
+          <p>بيغطي الامتحانات المنشورة دلوقتي — أي امتحان جديد تنشره محتاج إذن جديد</p>
         </section>
         <div className="eh-access-action">
           <div aria-live="polite" aria-atomic="true">{granted && <p className="eh-action-confirm"><Icon name="check"/>تم منح إذن الدخول</p>}</div>
-          {!granted && <button type="button" className="eh-grant-button" onClick={grant} disabled={saving}>{saving ? 'جاري إعطاء الإذن…' : 'إعطاء إذن دخول الامتحانات'}</button>}
+          {!granted && <button type="button" className="eh-grant-button" onClick={grant} disabled={saving || publishedExams.length === 0}>{saving ? 'جاري إعطاء الإذن…' : 'إعطاء إذن دخول الامتحانات'}</button>}
           {failed && !granted && <p role="alert" className="eh-action-error">ما قدرناش ندي الإذن. جرّب تاني.</p>}
         </div>
       </div>

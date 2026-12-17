@@ -26,6 +26,9 @@ export type StudentHomeProps = {
   /** Exam id currently being opened, so the button can show a busy state. */
   startingExamId?: string | null;
   notice?: string | null;
+  /** Title of an attempt the student started but did not submit. */
+  resumeExamTitle?: string | null;
+  onResume?: () => void;
 };
 
 function statusPill(exam: StudentExam): { label: string; tone: string } {
@@ -54,6 +57,8 @@ export function StudentHome({
   onSignOut,
   startingExamId = null,
   notice = null,
+  resumeExamTitle = null,
+  onResume,
 }: StudentHomeProps) {
   const availableCount = exams.filter((e) => e.status === 'available').length;
   const derived: StudentStats = stats ?? {
@@ -138,8 +143,21 @@ export function StudentHome({
         ))}
       </section>
 
+      {resumeExamTitle && onResume ? (
+        <section className="ehs-card ehs-card-pad" aria-label="امتحان مفتوح" style={{ marginBottom: 14, borderColor: 'var(--eh-blue)' }}>
+          <div className="ehs-card-head">
+            <h2>عندك امتحان مفتوح</h2>
+            <span className="ehs-spacer" />
+            <button type="button" className="ehs-btn ehs-btn-sm" onClick={onResume}>كمّل الامتحان</button>
+          </div>
+          <div className="ehs-small ehs-muted">
+            {resumeExamTitle} — بدأته ولسه ماسلّمتش. إجاباتك محفوظة، ارجع كمّل من حيث ما وقفت.
+          </div>
+        </section>
+      ) : null}
+
       <div className="ehs-split">
-        <section className="ehs-card ehs-card-pad" aria-label="الامتحانات المتاحة">
+        <section id="exams" className="ehs-card ehs-card-pad" aria-label="الامتحانات المتاحة">
           <div className="ehs-card-head">
             <h2>الامتحانات المتاحة</h2>
             <span className="ehs-spacer" />

@@ -16,7 +16,7 @@ export type ExamTakingProps = {
   /** Called on every answer change; wire it to rpc save_answers_bulk. */
   onAnswer?: (questionId: string, value: AnswerValue) => void;
   /** Called after the student confirms, or when the timer hits zero. */
-  onSubmit?: (answers: AnswerMap) => void | Promise<void>;
+  onSubmit?: (answers: AnswerMap) => void | Promise<void | boolean>;
   onExit?: () => void;
   onNavigate?: (tab: StudentTab) => void;
   onSignOut?: () => void;
@@ -127,16 +127,22 @@ export function ExamTaking({
     [questions, localAnswers],
   );
 
-  const finish = (auto: boolean) => {
+  const finish = async (auto: boolean) => {
     if (submittedRef.current) return;
     submittedRef.current = true;
     setConfirming(false);
-    void onSubmit?.(localAnswers);
-    if (!auto) return;
+    try {
+      const ok = await onSubmit?.(localAnswers);
+      // a failed submit must stay retryable
+      if (ok === false) submittedRef.current = false;
+    } catch {
+      submittedRef.current = false;
+    }
+    void auto;
   };
 
   useEffect(() => {
-    if (left === 0 && total > 0) finish(true);
+    if (left === 0 && total > 0) void finish(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left, total]);
 
