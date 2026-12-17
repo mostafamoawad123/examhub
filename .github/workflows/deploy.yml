@@ -22,6 +22,11 @@ jobs:
         run: |
           rm -rf app && mkdir -p app
           unzip -q app-src.zip -d app
+      - name: Write client env
+        working-directory: app
+        run: |
+          echo "VITE_SUPABASE_URL=https://eofubnyqasarbffbarij.supabase.co" > .env
+          echo "VITE_SUPABASE_ANON_KEY=sb_publishable_Hk_Jgc3134-hBYG5_N5vng_dDU5odrR" >> .env
       - name: Install and build
         working-directory: app
         run: |
