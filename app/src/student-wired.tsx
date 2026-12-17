@@ -11,6 +11,7 @@ import type {
   StudentProfile,
   StudentQuestion,
   StudentResultSummary,
+  StudentTab,
 } from './student/types';
 import type { SaveState } from './student/ExamTaking';
 
@@ -87,7 +88,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
 
     const { data: res } = await sb.from('exam_results')
       .select('exam_id, percentage, passed, exams(title)')
-      .eq('student_id', me.id).order('created_at', { ascending: false }).limit(5);
+      .eq('student_id', me.id).order('released_at', { ascending: false }).limit(5);
     const summaries: StudentResultSummary[] = ((res as unknown as { exam_id: string; percentage: number | null; passed: boolean | null; exams: { title: string } | { title: string }[] | null }[]) ?? [])
       .map((r) => {
         const t = r.exams;
@@ -234,6 +235,15 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
 
   const home = () => { setScreen('home'); setSession(null); void load(); };
 
+  const goTab = (tab: StudentTab) => {
+    if (tab === 'results') {
+      const first = recent[0];
+      if (first) { void openResults(first.examId); return; }
+      setNotice('لسه مفيش نتيجة متاحة.');
+    }
+    home();
+  };
+
   if (screen === 'exam' && session) {
     return (
       <ExamTaking
@@ -245,7 +255,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
         onAnswer={(qid, value) => void answer(qid, value)}
         onSubmit={() => void submit()}
         onExit={() => { setScreen('home'); setSession(null); void load(); }}
-        onNavigate={() => home()}
+        onNavigate={goTab}
         onSignOut={onOut}
       />
     );
@@ -258,7 +268,7 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
         student={student}
         onRetry={(examId) => void start(examId)}
         onBack={home}
-        onNavigate={() => home()}
+        onNavigate={goTab}
         onSignOut={onOut}
       />
     );
@@ -269,11 +279,18 @@ export function StudentSide({ me, sb, onOut }: { me: Me; sb: SupabaseClient; onO
       student={student}
       exams={loading ? [] : exams}
       recentResults={recent}
+      stats={{
+        availableExams: exams.filter((e) => e.status === 'available').length,
+        completedExams: recent.length,
+        averagePercentage: recent.length ? recent.reduce((t, r) => t + r.percentage, 0) / recent.length : null,
+        classRank: null,
+        classSize: null,
+      }}
       startingExamId={startingId}
       notice={notice}
       onStartExam={(examId) => void start(examId)}
       onOpenResults={() => { const first = recent[0]; if (first) void openResults(first.examId); }}
-      onNavigate={() => home()}
+      onNavigate={goTab}
       onSignOut={onOut}
     />
   );
