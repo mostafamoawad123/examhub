@@ -637,7 +637,12 @@ function Reports({ exams }: { exams: ExamRow[] }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  useEffect(() => { if (!examId && exams[0]) setExamId(exams[0].id); }, [exams.length]);
+  useEffect(() => {
+    if (examId) return;
+    const withSubs = exams.find((x) => (x.exam_attempts?.[0]?.count ?? 0) > 0);
+    const first = withSubs ?? exams[0];
+    if (first) setExamId(first.id);
+  }, [exams.length]);
   useEffect(() => { void load(); }, [examId]);
 
   async function load() {
