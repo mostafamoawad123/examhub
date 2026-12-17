@@ -357,6 +357,29 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     setConfirmExam(null); await refresh();
   }
 
+  async function removeStudent(id: string): Promise<string> {
+    const at = await supabase.from('exam_attempts').select('id').eq('student_id', id);
+    const ids = ((at.data as { id: string }[]) ?? []).map((r) => r.id);
+    if (ids.length) {
+      const qs = await supabase.from('attempt_questions').select('id').in('attempt_id', ids);
+      const qids = ((qs.data as { id: string }[]) ?? []).map((r) => r.id);
+      if (qids.length) {
+        await supabase.from('attempt_answers').delete().in('attempt_question_id', qids);
+        await supabase.from('attempt_question_keys').delete().in('attempt_question_id', qids);
+      }
+      await supabase.from('attempt_questions').delete().in('attempt_id', ids);
+      await supabase.from('exam_results').delete().in('attempt_id', ids);
+      await supabase.from('exam_attempts').delete().in('id', ids);
+    }
+    await supabase.from('exam_access').delete().eq('student_id', id);
+    await supabase.from('classroom_students').delete().eq('student_id', id);
+    await supabase.from('student_profiles').delete().eq('user_id', id);
+    const { error } = await supabase.from('users').delete().eq('id', id).eq('role', 'student');
+    if (error) return 'الطالب ماحذفش. جرّب تاني.';
+    await refresh();
+    return 'الطالب اتحذف هو ونتائجه.';
+  }
+
   async function addStudent(classroomId: string, studentName: string, gradeLevelId: string | null) {
     setError('');
     const { data, error } = await supabase.rpc('teacher_create_student', {
@@ -473,7 +496,8 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
 
       <StudentsManagement sb={supabase} students={students} classes={classes} teacherId={me.id}
         onGrantAccess={(sid) => setPanel({ kind: 'grant', id: sid })}
-        onOpenResult={(aid) => setPanel({ kind: 'result', id: aid })} />
+        onOpenResult={(aid) => setPanel({ kind: 'result', id: aid })}
+        onRemoveStudent={removeStudent} />
 
       <QuestionBank sb={supabase} teacherId={me.id} stages={stages} />
 
@@ -779,7 +803,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
       {busy ? (
         <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>بيتحمّل…</div>
       ) : !rep || n === 0 ? (
-        <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>مفيش تسليمات على الامتحان ده لسه.</div>
+        <div style={{ color: '#8a90a2', fontSize: 14, padding: '10px 0' }}>{exams.length === 0 ? 'لسه مفيش امتحانات. اعمل امتحان الأول ونتايج الطلاب هتظهر هنا.' : 'مفيش تسليمات على الامتحان ده لسه.'}</div>
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
           <div className="stats-grid stats-grid-sm">

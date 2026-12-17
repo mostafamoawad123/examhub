@@ -97,11 +97,14 @@ export function QuestionBank({ sb, teacherId, stages }: { sb: SupabaseClient; te
   );
 }
 
-export function StudentsManagement({ sb, students, classes, teacherId, onGrantAccess, onOpenResult }: {
+export function StudentsManagement({ sb, students, classes, teacherId, onGrantAccess, onOpenResult, onRemoveStudent }: {
   sb: SupabaseClient; students: SRow[]; classes: { id: string; name: string }[]; teacherId: string;
   onGrantAccess?: (studentId: string) => void; onOpenResult?: (attemptId: string) => void;
+  onRemoveStudent?: (studentId: string) => Promise<string>;
 }) {
   const [q, setQ] = useState('');
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const [last, setLast] = useState<Record<string, number>>({});
   const [latest, setLatest] = useState<Record<string, string>>({});
 
@@ -166,12 +169,24 @@ export function StudentsManagement({ sb, students, classes, teacherId, onGrantAc
                   {onGrantAccess && (
                     <button type="button" className="btn btn-primary" style={{ height: 32, fontSize: 12.5 }} onClick={() => onGrantAccess(s.id)}>إذن الدخول</button>
                   )}
+                  {onRemoveStudent && confirmDel !== s.id && (
+                    <button type="button" className="btn btn-ghost" style={{ height: 32, fontSize: 12.5, color: '#a02b2b' }} onClick={() => { setNote(''); setConfirmDel(s.id); }}>حذف</button>
+                  )}
                 </div>
+                {onRemoveStudent && confirmDel === s.id && (
+                  <div style={{ flexBasis: '100%', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                    <span style={{ fontSize: 12.5, color: '#a02b2b' }}>هيتحذف الطالب ومعاه كل نتائجه وتسليماته. متأكد؟</span>
+                    <button type="button" className="btn btn-ghost" style={{ height: 30, fontSize: 12.5, color: '#a02b2b' }}
+                      onClick={async () => { const m = await onRemoveStudent(s.id); setNote(m); setConfirmDel(null); }}>احذف الطالب</button>
+                    <button type="button" className="btn btn-ghost" style={{ height: 30, fontSize: 12.5 }} onClick={() => setConfirmDel(null)}>إلغاء</button>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
+      {note && <div style={{ marginTop: 10, fontSize: 12.5, color: note.startsWith('الطالب اتحذف') ? '#1f8a55' : '#a02b2b' }}>{note}</div>}
     </section>
   );
 }
