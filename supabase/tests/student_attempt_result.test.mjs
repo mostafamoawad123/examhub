@@ -1,0 +1,151 @@
+// Review-time harness for supabase/migrations/20261217203000_student_attempt_result.sql
+//
+//   npm i @electric-sql/pglite
+//   node supabase/tests/student_attempt_result.test.mjs
+//
+// It runs on PGlite (Postgres compiled to WASM), not against the project. The
+// tables below are a stand-in built from the client code and the PostgREST
+// surface, so this proves the function's own logic: who may call it, what it
+// returns, and that it stays locked down. It does not prove the real schema
+// matches the stand-in.
+
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+
+const here = new URL('.', import.meta.url).pathname;
+const SQL = fs.readFileSync(here + '/../migrations/20261217203000_student_attempt_result.sql', 'utf8');
+const db = new PGlite();
+const results = [];
+const check = (name, pass, detail = '') => { results.push({ name, pass, detail }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' :: ' + detail : '')); };
+
+// ---- stand-in schema built from what the client code and PostgREST surface reveal
+await db.exec(`
+create role anon;
+create role authenticated;
+create schema auth;
+create or replace function auth.uid() returns uuid language sql stable
+  as $f$ select nullif(current_setting('app.uid', true), '')::uuid $f$;
+
+create table public.users (id uuid primary key, auth_id uuid, role text, name text);
+create table public.exams (id uuid primary key, teacher_id uuid, title text, status text);
+create table public.exam_attempts (
+  id uuid primary key, exam_id uuid, student_id uuid, teacher_id uuid,
+  started_at timestamptz, submitted_at timestamptz, expires_at timestamptz,
+  total_marks numeric, obtained_marks numeric, percentage numeric, passed boolean);
+create table public.attempt_questions (
+  id uuid primary key, attempt_id uuid, question_id uuid, sort_order int,
+  type text, text_snapshot text, options_snapshot jsonb, marks numeric);
+create table public.attempt_question_keys (id uuid primary key, attempt_question_id uuid, correct jsonb);
+create table public.exam_results (
+  exam_id uuid, student_id uuid, teacher_id uuid, percentage numeric, passed boolean, released_at timestamptz);
+`);
+
+await db.exec(SQL);
+
+// ---- fixture
+await db.exec(`
+insert into public.users values
+ ('11111111-1111-1111-1111-111111111111','aaaaaaaa-0000-0000-0000-000000000001','student','محمد أحمد'),
+ ('22222222-2222-2222-2222-222222222222','aaaaaaaa-0000-0000-0000-000000000002','student','سارة علي'),
+ ('33333333-3333-3333-3333-333333333333','aaaaaaaa-0000-0000-0000-000000000003','teacher','أ. مصطفى');
+
+insert into public.exams values ('eeeeeeee-0000-0000-0000-000000000001','33333333-3333-3333-3333-333333333333','اختبار','published');
+
+insert into public.exam_attempts values
+ ('bbbbbbbb-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333', now()-interval '20 min', now(), null, 3, 1, 33, false),
+ ('bbbbbbbb-0000-0000-0000-000000000002','eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333', now(), null, null, 3, null, null, null),
+ ('bbbbbbbb-0000-0000-0000-000000000003','eeeeeeee-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333', now()-interval '9 min', now(), null, 3, 3, 100, true);
+
+insert into public.attempt_questions values
+ ('cccccccc-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000001','dddddddd-0000-0000-0000-000000000001',1,'mcq','ما ناتج 8 × 7 ؟','[{"id":"o1","text":"54"},{"id":"o2","text":"56"}]',1),
+ ('cccccccc-0000-0000-0000-000000000002','bbbbbbbb-0000-0000-0000-000000000001','dddddddd-0000-0000-0000-000000000002',2,'essay','اشرح خطوات الحل.',null,2),
+ ('cccccccc-0000-0000-0000-000000000003','bbbbbbbb-0000-0000-0000-000000000001','dddddddd-0000-0000-0000-000000000003',3,'short_answer','أكمل: 7 × 9 = ____',null,1);
+
+insert into public.attempt_question_keys values
+ ('ffffffff-0000-0000-0000-000000000001','cccccccc-0000-0000-0000-000000000001','{"option_id":"o2"}'),
+ ('ffffffff-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000002','{"accepted":["س = 4"]}');
+ -- no key row for the third question on purpose
+
+insert into public.exam_results values
+ ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333',33,false, now()),
+ ('eeeeeeee-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333',100,true, now());
+`);
+
+const asUser = async (authId, fn) => {
+  await db.exec(`select set_config('app.uid', '${authId ?? ''}', false)`);
+  return fn();
+};
+
+// 1. owner of a submitted, published attempt gets the model answers
+const owner = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+const r1 = owner.rows[0].r;
+check('owner gets a result', r1 && r1.attempt_id === 'bbbbbbbb-0000-0000-0000-000000000001', JSON.stringify(r1)?.slice(0, 120));
+check('three questions, ordered', r1?.questions?.length === 3, String(r1?.questions?.length));
+check('mcq model answer is the option id object',
+  JSON.stringify(r1?.questions?.[0]?.correct_answer) === '{"option_id":"o2"}', JSON.stringify(r1?.questions?.[0]?.correct_answer));
+check('essay model answer kept', JSON.stringify(r1?.questions?.[1]?.correct_answer) === '{"accepted":["س = 4"]}');
+check('question without a key row still listed, key null',
+  r1?.questions?.[2]?.correct_answer === null, JSON.stringify(r1?.questions?.[2]));
+check('headline numbers returned', r1?.score === 1 && r1?.out_of === 3 && r1?.passed === false, `${r1?.score}/${r1?.out_of}`);
+
+// 2. another student asking for someone else's attempt
+const other = await asUser('aaaaaaaa-0000-0000-0000-000000000002', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('other student gets null', other.rows[0].r === null, JSON.stringify(other.rows[0].r));
+
+// 3. own attempt, not submitted
+const unsubmitted = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000002') as r`));
+check('unsubmitted attempt gets null', unsubmitted.rows[0].r === null, JSON.stringify(unsubmitted.rows[0].r));
+
+// 4. own submitted attempt, but the result is not released yet
+await db.exec(`update public.exam_results set released_at = null where student_id = '11111111-1111-1111-1111-111111111111'`);
+const unreleased = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('unpublished result gets null', unreleased.rows[0].r === null, JSON.stringify(unreleased.rows[0].r));
+await db.exec(`update public.exam_results set released_at = now() where student_id = '11111111-1111-1111-1111-111111111111'`);
+
+// 5. own submitted attempt with no exam_results row at all
+await db.exec(`delete from public.exam_results where student_id = '11111111-1111-1111-1111-111111111111'`);
+const noRow = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('missing result row gets null', noRow.rows[0].r === null, JSON.stringify(noRow.rows[0].r));
+await db.exec(`insert into public.exam_results values ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333',33,false, now())`);
+
+// 6. anonymous caller
+let anonErr = null;
+try { await asUser(null, () => db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001')`)); }
+catch (e) { anonErr = String(e.message || e).slice(0, 80); }
+check('anonymous caller is refused', /not authenticated/.test(anonErr ?? ''), anonErr ?? 'no error');
+
+// 7. a signed-in teacher (not a student)
+let teacherErr = null;
+try { await asUser('aaaaaaaa-0000-0000-0000-000000000003', () => db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001')`)); }
+catch (e) { teacherErr = String(e.message || e).slice(0, 80); }
+check('teacher caller is refused', /not a student/.test(teacherErr ?? ''), teacherErr ?? 'no error');
+
+// 8. a random uuid
+const missing = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('00000000-0000-0000-0000-000000000000') as r`));
+check('unknown attempt gets null', missing.rows[0].r === null);
+
+// 9. function hardening
+const meta = await db.query(`
+  select prosecdef, provolatile, proconfig, pg_get_function_identity_arguments(oid) as args
+  from pg_proc where proname = 'student_attempt_result'`);
+const m = meta.rows[0];
+check('security definer', m.prosecdef === true, String(m.prosecdef));
+check('stable', m.provolatile === 's', m.provolatile);
+check('empty search_path', Array.isArray(m.proconfig) && m.proconfig.some((c) => /^search_path=("")?$/.test(c)), JSON.stringify(m.proconfig));
+check('single uuid argument', m.args === 'p_attempt_id uuid', m.args);
+
+const priv = await db.query(`
+  select has_function_privilege('anon','public.student_attempt_result(uuid)','execute') as anon_exec,
+         has_function_privilege('authenticated','public.student_attempt_result(uuid)','execute') as auth_exec`);
+check('anon cannot execute', priv.rows[0].anon_exec === false, String(priv.rows[0].anon_exec));
+check('authenticated can execute', priv.rows[0].auth_exec === true, String(priv.rows[0].auth_exec));
+
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);
