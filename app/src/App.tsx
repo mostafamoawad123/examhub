@@ -200,7 +200,7 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
       <div>
         <div className="topbar">
           <button onClick={() => setOpen(true)} aria-label="القائمة">☰</button>
-          <div style={{ fontWeight: 700 }}>ExamHub</div>
+          <div style={{ fontWeight: 700 }}>سنتر التميز</div>
           <div style={{ fontSize: 12, opacity: 0.75, marginInlineStart: 4 }}>{title}</div>
           <button style={{ marginInlineStart: 'auto', width: 'auto', padding: '0 12px' }} onClick={onOut}>خروج</button>
         </div>
@@ -211,7 +211,7 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
         <div className="side-brand">
           <div style={{ width: 34, height: 34, borderRadius: 10, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 800 }}>E</div>
           <div>
-            <b>ExamHub</b>
+            <b>سنتر التميز</b>
             <span>منصة الامتحانات الذكية</span>
           </div>
         </div>

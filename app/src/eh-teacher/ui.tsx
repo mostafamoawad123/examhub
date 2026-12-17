@@ -34,7 +34,7 @@ export function Frame({ children, chrome, onBack, page }: FrameProps) {
   return <section className="examhub-teacher" dir="rtl" lang="ar" aria-label={tab}>
     <div className={`eh-frame${chrome ? ' eh-with-chrome' : ''}`}>
       {chrome && <aside className="eh-sidebar" aria-hidden="true">
-        <div className="eh-brand"><span className="eh-brand-mark"><Icon name="clipboard" size={22}/></span><div><strong dir="ltr">ExamHub</strong><small>لوحة المعلم</small></div></div>
+        <div className="eh-brand"><span className="eh-brand-mark"><Icon name="clipboard" size={22}/></span><div><strong>سنتر التميز</strong><small>لوحة المعلم</small></div></div>
         <div className="eh-menu-label">القائمة الرئيسية</div>
         <ul>{nav.map(([icon, label]) => <li key={label} className={icon === 'users' ? 'eh-active' : undefined}><Icon name={icon}/>{label}</li>)}</ul>
         <div className="eh-account"><span className="eh-avatar">{chrome.teacher.initials}</span><div><strong>{chrome.teacher.name}</strong><small>{chrome.teacher.subjectLabel}</small></div><span className="eh-exit"><Icon name="exit"/></span></div>

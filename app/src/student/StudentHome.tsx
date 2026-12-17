@@ -117,7 +117,7 @@ export function StudentHome({
     >
       <section className="ehs-hero" aria-label="ترحيب">
         <div className="ehs-hero-text">
-          <b>أهلاً بك في ExamHub</b>
+          <b>أهلاً بك في سنتر التميز</b>
           <span>استعد لامتحاناتك القادمة وتابع تقدمك خطوة بخطوة.</span>
         </div>
         <div className="ehs-hero-side">

@@ -41,7 +41,7 @@ export function StudentShell({
       <header className="ehs-topbar">
         <div className="ehs-topbar-inner">
           <div className="ehs-brand">
-            <b>ExamHub</b>
+            <b>سنتر التميز</b>
             <span>بوابة الطالب</span>
           </div>
           <div className="ehs-greeting">

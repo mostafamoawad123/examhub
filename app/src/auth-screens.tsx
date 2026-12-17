@@ -17,7 +17,7 @@ function Brand({ small, light, center }: { small?: boolean; light?: boolean; cen
         <span style={{ width: 15, height: 19, borderRadius: 3, border: '2px solid #fff', display: 'block' }} />
       </div>
       <div style={{ textAlign: 'start' }}>
-        <div style={{ fontSize: small ? 18 : 21, fontWeight: 800, color: light ? '#fff' : NAVY, lineHeight: 1.1 }}>ExamHub</div>
+        <div style={{ fontSize: small ? 18 : 21, fontWeight: 800, color: light ? '#fff' : NAVY, lineHeight: 1.1 }}>سنتر التميز</div>
         <div style={{ fontSize: 11.5, color: light ? '#8bb4ff' : MUTED }}>منصة امتحانات لمعلّم واحد</div>
       </div>
     </div>
@@ -55,7 +55,7 @@ export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void
 
       <main className="door-main">
         <div style={{ width: '100%', maxWidth: 520 }}>
-          <h2 style={{ fontSize: 24, fontWeight: 800, color: NAVY, margin: 0 }}>أهلاً بيك في ExamHub</h2>
+          <h2 style={{ fontSize: 24, fontWeight: 800, color: NAVY, margin: 0 }}>أهلاً بيك في سنتر التميز</h2>
           <p style={{ color: MUTED, fontSize: 14, marginTop: 8, marginBottom: 22 }}>اختار بابك للدخول.</p>
           <div className="doors">
             {([
