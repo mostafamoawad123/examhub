@@ -18,10 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Use the newest committed app entry
+      - name: Use newest committed app entry
         working-directory: app
         run: |
-          cp src/app-v7.tsx src/App.tsx
+          cp "$(ls src/app-v*.tsx | sort -V | tail -1)" src/App.tsx
           printf '%s\n' "import { StrictMode } from 'react';" "import { createRoot } from 'react-dom/client';" "import './index.css';" "import App from './App';" "" "createRoot(document.getElementById('root')!).render(" "  <StrictMode>" "    <App />" "  </StrictMode>," ");" > src/main.tsx
       - name: Write client env
         working-directory: app
