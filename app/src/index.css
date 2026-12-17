@@ -236,3 +236,16 @@ h1, h2, h3 { color: var(--c-secondary); }
 @media (max-width: 900px) {
   .code-field { height: 52px; font-size: 20px; letter-spacing: 3px; }
 }
+
+/* back control on the auth screens: a real pill, same edge on every screen */
+.back-pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid #d3dfec; background: #fff; color: #142b4a;
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, background .15s, color .15s;
+}
+.back-pill:hover { border-color: #2563eb; color: #2563eb; box-shadow: 0 6px 18px rgba(20, 43, 74, .08); }
+.back-pill:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.back-pill:active { transform: translateY(1px); }
+.back-pill-light { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .38); color: #eaf2ff; }
+.back-pill-light:hover { background: rgba(255, 255, 255, .2); border-color: #fff; color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }

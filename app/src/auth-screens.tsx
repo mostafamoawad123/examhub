@@ -96,9 +96,12 @@ export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void
 
 function BackBar({ label, onBack, light }: { label: string; onBack: () => void; light?: boolean }) {
   return (
-    <button type="button" onClick={onBack} style={{ background: 'none', border: 0, color: light ? '#cfe0f5' : BLUE, fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}>
-      → {label}
-    </button>
+    <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 12 }}>
+      <button type="button" onClick={onBack} className={light ? 'back-pill back-pill-light' : 'back-pill'}>
+        <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>→</span>
+        {label}
+      </button>
+    </div>
   );
 }
 
