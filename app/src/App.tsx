@@ -358,24 +358,37 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   }
 
   async function removeStudent(id: string): Promise<string> {
+    // Every step is checked: a silent failure part-way through would leave the
+    // student half-deleted while the screen said it worked.
+    const stop = (step: string) => `الطالب ماتحذفش كله. وقفت عند: ${step}. راجع بياناته قبل ما تعيد المحاولة.`;
     const at = await supabase.from('exam_attempts').select('id').eq('student_id', id);
+    if (at.error) return stop('قراءة تسليمات الطالب');
     const ids = ((at.data as { id: string }[]) ?? []).map((r) => r.id);
     if (ids.length) {
       const qs = await supabase.from('attempt_questions').select('id').in('attempt_id', ids);
+      if (qs.error) return stop('قراءة أسئلة التسليم');
       const qids = ((qs.data as { id: string }[]) ?? []).map((r) => r.id);
       if (qids.length) {
-        await supabase.from('attempt_answers').delete().in('attempt_question_id', qids);
-        await supabase.from('attempt_question_keys').delete().in('attempt_question_id', qids);
+        const a = await supabase.from('attempt_answers').delete().in('attempt_question_id', qids);
+        if (a.error) return stop('مسح إجابات الطالب');
+        const k = await supabase.from('attempt_question_keys').delete().in('attempt_question_id', qids);
+        if (k.error) return stop('مسح مفاتيح الإجابات');
       }
-      await supabase.from('attempt_questions').delete().in('attempt_id', ids);
-      await supabase.from('exam_results').delete().in('attempt_id', ids);
-      await supabase.from('exam_attempts').delete().in('id', ids);
+      const aq = await supabase.from('attempt_questions').delete().in('attempt_id', ids);
+      if (aq.error) return stop('مسح أسئلة التسليم');
+      const rs = await supabase.from('exam_results').delete().in('attempt_id', ids);
+      if (rs.error) return stop('مسح نتائج الطالب');
+      const att = await supabase.from('exam_attempts').delete().in('id', ids);
+      if (att.error) return stop('مسح تسليمات الطالب');
     }
-    await supabase.from('exam_access').delete().eq('student_id', id);
-    await supabase.from('classroom_students').delete().eq('student_id', id);
-    await supabase.from('student_profiles').delete().eq('user_id', id);
-    const { error } = await supabase.from('users').delete().eq('id', id).eq('role', 'student');
-    if (error) return 'الطالب ماحذفش. جرّب تاني.';
+    const ac = await supabase.from('exam_access').delete().eq('student_id', id);
+    if (ac.error) return stop('مسح إذونات الامتحانات');
+    const cs = await supabase.from('classroom_students').delete().eq('student_id', id);
+    if (cs.error) return stop('مسح عضوية الفصل');
+    const sp = await supabase.from('student_profiles').delete().eq('user_id', id);
+    if (sp.error) return stop('مسح ملف الطالب');
+    const u = await supabase.from('users').delete().eq('id', id).eq('role', 'student');
+    if (u.error) return stop('مسح حساب الطالب');
     await refresh();
     return 'الطالب اتحذف هو ونتائجه.';
   }
