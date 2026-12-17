@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import logoUrl from './assets/logo.jpg';
 import { createClient } from '@supabase/supabase-js';
 import { StudentSide } from './student-wired';
 import { ExamBuilder } from './exam-builder';
@@ -209,7 +210,9 @@ function Shell({ title, sub, onOut, children }: { title: string; sub: string; on
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={'side' + (open ? ' open' : '')}>
         <div className="side-brand">
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 800 }}>E</div>
+          <span style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#fff', display: 'block', flex: '0 0 auto' }}>
+            <img src={logoUrl} alt="" width={36} height={36} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+          </span>
           <div>
             <b>سنتر التميز</b>
             <span>منصة الامتحانات الذكية</span>

@@ -13,9 +13,9 @@ const MUTED = '#5b6478';
 function Brand({ small, light, center }: { small?: boolean; light?: boolean; center?: boolean }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: center ? 'center' : 'flex-start' }}>
-      <div style={{ width: small ? 34 : 40, height: small ? 34 : 40, borderRadius: 11, background: BLUE, display: 'grid', placeItems: 'center' }}>
-        <span style={{ width: 15, height: 19, borderRadius: 3, border: '2px solid #fff', display: 'block' }} />
-      </div>
+      <span style={{ width: small ? 36 : 42, height: small ? 36 : 42, borderRadius: '50%', overflow: 'hidden', background: '#fff', display: 'block', boxShadow: '0 2px 8px rgba(10, 24, 45, .18)' }}>
+        <img src={logoUrl} alt="" width={small ? 36 : 42} height={small ? 36 : 42} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+      </span>
       <div style={{ textAlign: 'start' }}>
         <div style={{ fontSize: small ? 18 : 21, fontWeight: 800, color: light ? '#fff' : NAVY, lineHeight: 1.1 }}>سنتر التميز</div>
         <div style={{ fontSize: 11.5, color: light ? '#8bb4ff' : MUTED }}>منصة امتحانات لمعلّم واحد</div>
