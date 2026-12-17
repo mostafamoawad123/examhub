@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { StudentSide } from './student-wired';
 import { ExamBuilder } from './exam-builder';
+import { gradeLabel } from './student/StudentResults';
 import { QuestionBank, StudentsManagement } from './teacher-screens';
 import { Landing, StudentAuth, TeacherSignIn, TeacherSetup, TeacherClaimed, type SetupState } from './auth-screens';
 import { GrantAccessPanel, ResultDetailPanel } from './teacher-wired';
@@ -764,7 +765,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
                     <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>{Number(s.marks ?? 0)} / {Number(s.total ?? 0)}</td>
                     <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>{Math.round(Number(s.percentage ?? 0))}%</td>
                     <td style={{ padding: '9px 10px', borderBottom: '1px solid #f4f6fa' }}>
-                      <span className="pill" style={{ background: s.passed ? '#e9f7ef' : '#fdecec', color: s.passed ? '#1f8a55' : '#c02b2b' }}>{s.passed ? 'ناجح' : 'محتاج مراجعة'}</span>
+                      <span className="pill" style={{ background: Number(s.percentage ?? 0) >= 50 ? '#e9f7ef' : '#fdecec', color: Number(s.percentage ?? 0) >= 50 ? '#1f8a55' : '#c02b2b' }}>{gradeLabel(s.percentage)}</span>
                     </td>
                   </tr>
                 ))}

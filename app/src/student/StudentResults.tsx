@@ -123,7 +123,7 @@ export function StudentResults({
           </div>
 
           <span className={`ehs-pill ${result.passed ? 'ehs-pill-ok' : 'ehs-pill-bad'}`}>
-            {result.passed ? 'ناجح' : 'محتاج مراجعة'}
+            {gradeLabel(result.percentage)}
           </span>
 
           <div className="ehs-result-score">
@@ -237,3 +237,14 @@ export function StudentResults({
 }
 
 export default StudentResults;
+
+/** Sensible Arabic label for a score, independent of pass_marks (which can be set above the exam total). */
+export function gradeLabel(pct: number | null | undefined): string {
+  const p = Number(pct ?? 0);
+  if (!Number.isFinite(p)) return 'بدون درجة';
+  if (p >= 85) return 'ممتاز';
+  if (p >= 75) return 'جيد جدًا';
+  if (p >= 65) return 'جيد';
+  if (p >= 50) return 'مقبول';
+  return 'محتاج مراجعة';
+}
