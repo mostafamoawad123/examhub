@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import logoUrl from './assets/logo.jpg';
 
 type Props = { sb: SupabaseClient; onDone: () => void; onBack: () => void };
 
@@ -25,7 +26,13 @@ function Brand({ small, light, center }: { small?: boolean; light?: boolean; cen
 
 export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void }) {
   return (
-    <div className="door-wrap">
+    <div className="landing-shell">
+      <header className="landing-logo">
+        <div className="landing-logo-frame">
+          <img src={logoUrl} alt="سنتر التميز التعليمي — مع مستر علي" width={128} height={128} />
+        </div>
+      </header>
+      <div className="door-wrap">
       <aside className="door-panel">
         <Brand small light />
         <div style={{ margin: 'auto 0' }}>
@@ -68,13 +75,14 @@ export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void
           </p>
         </div>
       </main>
+      </div>
     </div>
   );
 }
 
-function BackBar({ label, onBack }: { label: string; onBack: () => void }) {
+function BackBar({ label, onBack, light }: { label: string; onBack: () => void; light?: boolean }) {
   return (
-    <button type="button" onClick={onBack} style={{ background: 'none', border: 0, color: BLUE, fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}>
+    <button type="button" onClick={onBack} style={{ background: 'none', border: 0, color: light ? '#cfe0f5' : BLUE, fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}>
       → {label}
     </button>
   );
@@ -90,12 +98,13 @@ function Field({ id, label, children, error, required = true }: { id: string; la
   );
 }
 
-function AuthShell({ title, sub, children, onBack }: { title: string; sub: string; children: React.ReactNode; onBack: () => void }) {
+function AuthShell({ title, sub, children, onBack, tone }: { title: string; sub: string; children: React.ReactNode; onBack: () => void; tone?: 'student' }) {
+  const light = tone === 'student';
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
+    <div className={light ? 'door-student' : undefined} style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '32px 18px' }}>
       <div style={{ width: '100%', maxWidth: 460 }}>
-        <BackBar label="رجوع" onBack={onBack} />
-        <Brand small center />
+        <BackBar label="رجوع" onBack={onBack} light={light} />
+        <Brand small center light={light} />
         <div className="card" style={{ padding: 24, marginTop: 18, display: 'grid', gap: 14 }}>
           <div>
             <div style={{ fontSize: 19, fontWeight: 800, color: NAVY }}>{title}</div>
@@ -242,7 +251,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
   }
 
   return (
-    <AuthShell title="دخول الطالب" sub="اكتب الكود اللي معلمك بيديهولك." onBack={onBack}>
+    <AuthShell title="دخول الطالب" sub="اكتب الكود اللي معلمك بيديهولك." onBack={onBack} tone="student">
       {mode === 'login' && (
         <form noValidate onSubmit={login} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-email" label="البريد الإلكتروني">
@@ -291,7 +300,7 @@ export function StudentAuth({ sb, onDone, onBack }: Props) {
       {mode === 'code' && (
         <form noValidate onSubmit={claim} style={{ display: 'grid', gap: 14 }}>
           <Field id="s-code" label="كود الطالب">
-            <input id="s-code" className="field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: AA7E57" autoCapitalize="characters" />
+            <input id="s-code" className="field code-field" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: AA7E57" autoCapitalize="characters" />
           </Field>
           <div style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.8 }}>مفيش كود؟ اطلبه من معلمك، هو اللي بيعملهولك.</div>
           {error && <div style={{ color: '#c02b2b', fontSize: 13 }}>{error}</div>}

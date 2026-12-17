@@ -101,8 +101,23 @@ body {
   .student-row .pill { justify-self: end; }
 }
 
+/* brand logo at the start of the landing page */
+.landing-shell { min-height: 100vh; display: flex; flex-direction: column; background: #fff; }
+.landing-logo { display: grid; place-items: center; padding: 30px 16px 22px; }
+.landing-logo-frame { width: 128px; height: 128px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 12px 34px rgba(20, 43, 74, .16), 0 0 0 1px rgba(20, 43, 74, .06); }
+.landing-logo-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 900px) {
+  .landing-logo { padding: 22px 16px 16px; }
+  .landing-logo-frame { width: 104px; height: 104px; }
+}
+@media (prefers-color-scheme: dark) {
+  .landing-shell { background: #0b1626; }
+  .landing-logo-frame { box-shadow: 0 12px 34px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .12); }
+}
+
 /* role doors */
 .door-wrap { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }
+.landing-shell .door-wrap { flex: 1; min-height: 0; }
 .door-panel { background: #142b4a; padding: 34px; display: flex; flex-direction: column; gap: 24px; order: 2; }
 .door-main { display: grid; place-items: center; padding: 34px; }
 .doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -206,3 +221,18 @@ h1, h2, h3 { color: var(--c-secondary); }
 
 /* Inline messages */
 .form-error, .error-text { color: var(--c-error); font-size: 13px; line-height: 1.8; }
+
+/* student door: photo background with a navy scrim, code field first */
+.door-student {
+  background-color: #0b1626;
+  background-image: linear-gradient(180deg, rgba(9, 20, 36, .84) 0%, rgba(9, 20, 36, .90) 100%), url('./assets/student-door.jpg');
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+}
+.code-field { height: 56px; font-size: 22px; font-weight: 700; letter-spacing: 4px; text-align: center; }
+.door-student .code-field { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); }
+.door-student .btn-primary { height: 50px; font-size: 16px; font-weight: 700; }
+@media (max-width: 900px) {
+  .code-field { height: 52px; font-size: 20px; letter-spacing: 3px; }
+}
