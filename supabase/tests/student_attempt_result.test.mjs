@@ -38,7 +38,7 @@ create table public.attempt_questions (
 create table public.attempt_question_keys (id uuid primary key, attempt_question_id uuid, correct jsonb);
 create table public.exam_results (
   exam_id uuid, student_id uuid, teacher_id uuid, attempt_id uuid,
-  percentage numeric, passed boolean, released_at timestamptz);
+  percentage numeric, passed boolean, released_at timestamptz, is_visible boolean);
 `);
 
 await db.exec(SQL);
@@ -77,10 +77,10 @@ insert into public.attempt_question_keys values
  -- no key row for the third question on purpose
 
 insert into public.exam_results values
- -- a1 released, a2 not, a3 released
- ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000001',33,false, now()),
- ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000002',66,false, null),
- ('eeeeeeee-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000003',100,true, now());
+ -- a1 released and visible, a2 not released, a3 released and visible
+ ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000001',33,false, now(), true),
+ ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000002',66,false, null, true),
+ ('eeeeeeee-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000003',100,true, now(), true);
 `);
 
 const asUser = async (authId, fn) => {
@@ -121,7 +121,7 @@ const unsubmitted = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
 check('unsubmitted attempt gets null', unsubmitted.rows[0].r === null, JSON.stringify(unsubmitted.rows[0].r));
 
 // 4b. release the second attempt too: now it answers, independently
-await db.exec(`update public.exam_results set released_at = now() where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
+await db.exec(`update public.exam_results set released_at = now(), is_visible = true where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
 const secondReleased = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
   db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000002') as r`));
 check('after releasing it, the second attempt answers', secondReleased.rows[0].r !== null);
@@ -129,19 +129,38 @@ await db.exec(`update public.exam_results set released_at = null where attempt_i
 
 // 4c. an older release row with no attempt_id must not release anything
 await db.exec(`update public.exam_results set released_at = null where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
-await db.exec(`insert into public.exam_results values ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333',null,33,false, now())`);
+await db.exec(`insert into public.exam_results values ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333',null,33,false, now(), true)`);
 const legacyRow = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
   db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
 check('release row with a null attempt_id releases nothing (fails closed)', legacyRow.rows[0].r === null, JSON.stringify(legacyRow.rows[0].r));
 await db.exec(`delete from public.exam_results where attempt_id is null`);
-await db.exec(`update public.exam_results set released_at = now() where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+await db.exec(`update public.exam_results set released_at = now(), is_visible = true where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+
+// 4d. REGRESSION: released but not visible must return no model answers.
+// Release time and visibility are recorded separately, so a timestamp alone is not
+// publication.
+await db.exec(`update public.exam_results set released_at = now(), is_visible = false where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+const hidden = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('released but not visible gets null', hidden.rows[0].r === null, JSON.stringify(hidden.rows[0].r));
+
+// 4e. same row, is_visible null instead of false: still null (fails closed)
+await db.exec(`update public.exam_results set is_visible = null where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+const nullFlag = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('null is_visible gets null', nullFlag.rows[0].r === null, JSON.stringify(nullFlag.rows[0].r));
+
+await db.exec(`update public.exam_results set is_visible = true where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+const visibleAgain = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
+  db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
+check('visible again returns a result', visibleAgain.rows[0].r !== null);
 
 // 5. own submitted attempt with no exam_results row at all
 await db.exec(`delete from public.exam_results where attempt_id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
 const noRow = await asUser('aaaaaaaa-0000-0000-0000-000000000001', () =>
   db.query(`select public.student_attempt_result('bbbbbbbb-0000-0000-0000-000000000001') as r`));
 check('missing result row gets null', noRow.rows[0].r === null, JSON.stringify(noRow.rows[0].r));
-await db.exec(`insert into public.exam_results values ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000001',33,false, now())`);
+await db.exec(`insert into public.exam_results values ('eeeeeeee-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','bbbbbbbb-0000-0000-0000-000000000001',33,false, now(), true)`);
 
 // 6. anonymous caller
 let anonErr = null;

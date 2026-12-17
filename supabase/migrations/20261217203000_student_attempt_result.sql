@@ -9,8 +9,9 @@
 -- Assumptions about the existing schema are marked UNVERIFIED: we do not have
 -- the project's migrations, so every table and column name below was read from
 -- the client code or from the live PostgREST surface, not from a schema dump.
--- The publication link itself is attempt-level: exam_results.attempt_id, whose
--- existence was confirmed by probing the live table.
+-- The publication link itself is attempt-level: exam_results.attempt_id, and the
+-- visibility flag exam_results.is_visible. Both were confirmed by probing the live
+-- table.
 
 create or replace function public.student_attempt_result(p_attempt_id uuid)
 returns jsonb
@@ -64,15 +65,20 @@ begin
     and a.submitted_at is not null        -- and has submitted it
     -- Publication is per attempt, not per student and exam: a student can sit the
     -- same exam more than once, and releasing one attempt must not release the
-    -- others. The link is exam_results.attempt_id, which exists on the live table.
-    -- A row with a null attempt_id (older rows) cannot release anything: those
-    -- attempts fail closed and get no model answers.
+    -- others. The link is exam_results.attempt_id, which submit_attempt writes with
+    -- the submitted attempt id.
+    --
+    -- Releasing and showing are recorded separately, so a release timestamp alone
+    -- is not enough: the row must also be marked visible. is_visible is compared
+    -- with "is true", so a null flag fails closed and shows no model answers.
+    -- A row with a null attempt_id (older rows) cannot release anything either.
     and exists (
       select 1
       from public.exam_results r
       where r.attempt_id = a.id
         and r.student_id = a.student_id
         and r.released_at is not null
+        and r.is_visible is true
     );
 
   -- null means: not yours, not submitted, or not published. The screen treats
