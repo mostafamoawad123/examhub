@@ -249,6 +249,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [avg, setAvg] = useState<Record<string, { n: number; sum: number }>>({});
   const [grants, setGrants] = useState<Record<string, number>>({});
+  const [grantsKnown, setGrantsKnown] = useState(true);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subName, setSubName] = useState('');
   const [classSubjectId, setClassSubjectId] = useState('');
@@ -269,10 +270,16 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       supabase.from('exam_results').select('exam_id, percentage').eq('teacher_id', me.id),
       supabase.from('subjects').select('id, name, grade_level_id').order('name'),
     ]);
-    const { data: ga } = await supabase.from('exam_access').select('exam_id');
+    const examIds = ((ex.data as { id: string }[]) ?? []).map((r) => r.id);
     const gmap: Record<string, number> = {};
-    for (const row of (ga as { exam_id: string }[]) ?? []) gmap[row.exam_id] = (gmap[row.exam_id] ?? 0) + 1;
+    let grantsOk = true;
+    if (examIds.length > 0) {
+      const { data: ga, error: gaErr } = await supabase.from('exam_access').select('exam_id').in('exam_id', examIds);
+      if (gaErr) grantsOk = false;
+      else for (const row of (ga as { exam_id: string }[]) ?? []) gmap[row.exam_id] = (gmap[row.exam_id] ?? 0) + 1;
+    }
     setGrants(gmap);
+    setGrantsKnown(grantsOk);
     setSubjects((sb.data as Subject[]) ?? []);
     setExams((ex.data as unknown as ExamRow[]) ?? []);
     const agg: Record<string, { n: number; sum: number }> = {};
@@ -511,6 +518,9 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                     const granted = grants[x.id] ?? 0;
                     const missing = Math.max(students.length - granted, 0);
                     if (students.length === 0) return null;
+                    if (!grantsKnown) return (
+                      <span className="pill" style={{ background: '#f2f4f8', color: '#5b6478' }}>العدد مش متاح</span>
+                    );
                     return missing > 0 ? (
                       <span className="pill" style={{ background: '#fef3c7', color: '#b45309' }}>إذن {granted} من {students.length} — {missing} طالب من غير إذن</span>
                     ) : (

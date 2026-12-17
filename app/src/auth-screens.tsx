@@ -320,6 +320,7 @@ export function TeacherSignIn({ sb, onDone, onBack }: Props) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError('');
+    if (!email.includes('@') || !email.includes('.')) { setBusy(false); setError('اكتب إيميل صح، زي name@example.com.'); return; }
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (error) { setBusy(false); setError('الإيميل أو كلمة السر مش صح.'); return; }
     await onDone(); setBusy(false);

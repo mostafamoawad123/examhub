@@ -11,6 +11,7 @@ function GrantAccessScreen({ student, publishedExams, access, onGrant, chrome, o
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
   const granted = access === 'granted';
+  const unknown = access === 'unknown';
   const count = countLabel(publishedExams.length, 'امتحان', 'امتحانين', 'امتحانات');
   const availability = granted ? 'متاح' : 'مقفول';
   const tone = granted ? 'green' : 'neutral';
@@ -45,7 +46,7 @@ function GrantAccessScreen({ student, publishedExams, access, onGrant, chrome, o
           <div><dt>تاريخ التسجيل</dt><dd>{student.registeredLabel}</dd></div>
           <div><dt>الامتحانات المنشورة</dt><dd>{count}</dd></div>
         </dl>
-        <div className="eh-access-status"><p>حالة الإذن</p><DotBadge tone={tone}>{granted ? 'مسموح له' : 'من غير إذن'}</DotBadge></div>
+        <div className="eh-access-status"><p>حالة الإذن</p><DotBadge tone={unknown ? 'neutral' : tone}>{unknown ? 'الحالة مش متاحة دلوقتي' : granted ? 'مسموح له' : 'من غير إذن'}</DotBadge></div>
         <section className="eh-access-scope">
           <h2>السماح بدخول الامتحانات</h2>
           <p>بيغطي الامتحانات المنشورة دلوقتي — أي امتحان جديد تنشره محتاج إذن جديد</p>

@@ -26,7 +26,7 @@ export function GrantAccessPanel({ sb, teacherId, studentId, onBack }: {
 }) {
   const [student, setStudent] = useState<AccessStudent | null>(null);
   const [exams, setExams] = useState<PublishedExam[]>([]);
-  const [access, setAccess] = useState<'locked' | 'granted'>('locked');
+  const [access, setAccess] = useState<'locked' | 'granted' | 'unknown'>('locked');
   const [note, setNote] = useState('');
 
   useEffect(() => { void load(); }, [studentId]);
@@ -45,7 +45,7 @@ export function GrantAccessPanel({ sb, teacherId, studentId, onBack }: {
       .eq('teacher_id', teacherId).in('status', ['published', 'active']).order('created_at', { ascending: false });
     const list = ((ex as unknown as { id: string; title: string; subjects: { name: string } | null }[]) ?? [])
       .map((e) => ({ id: e.id, title: e.title, subject: e.subjects?.name ?? 'من غير مادة' }));
-    const { data: acc } = await sb.from('exam_access').select('exam_id').eq('student_id', studentId);
+    const { data: acc, error: accErr } = await sb.from('exam_access').select('exam_id').eq('student_id', studentId);
     const granted = new Set(((acc as { exam_id: string }[]) ?? []).map((r) => r.exam_id));
     const all = list.length > 0 && list.every((e) => granted.has(e.id));
     setStudent({
@@ -57,7 +57,7 @@ export function GrantAccessPanel({ sb, teacherId, studentId, onBack }: {
       registeredLabel: arDate(row?.created_at ?? null),
     });
     setExams(list);
-    setAccess(all ? 'granted' : 'locked');
+    setAccess(accErr ? 'unknown' : all ? 'granted' : 'locked');
   }
 
   async function grant(id: string) {

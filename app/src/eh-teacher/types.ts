@@ -32,7 +32,7 @@ export interface GrantAccessProps extends ScreenOptions {
   student: AccessStudent;
   publishedExams: readonly PublishedExam[];
   /** Controlled; update only after the host confirms success. */
-  access: 'locked' | 'granted';
+  access: 'locked' | 'granted' | 'unknown';
   onGrant: (studentId: string) => void | Promise<void>;
 }
 
