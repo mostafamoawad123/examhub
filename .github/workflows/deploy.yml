@@ -18,10 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Unpack app source
-        run: |
-          rm -rf app && mkdir -p app
-          unzip -q app-src.zip -d app
       - name: Write client env
         working-directory: app
         run: |
