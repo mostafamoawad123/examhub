@@ -283,6 +283,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [confirmClass, setConfirmClass] = useState<string | null>(null);
   const [confirmExam, setConfirmExam] = useState<string | null>(null);
   const [examNote, setExamNote] = useState('');
+  const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => { void refresh(); }, []);
 
@@ -394,6 +395,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       return 'الطالب ماتحذفش: ' + msg;
     }
     await refresh();
+    setDataVersion((v) => v + 1);
     return 'الطالب اتحذف هو ونتائجه.';
   }
 
@@ -615,9 +617,9 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
 
       {examNote && <div style={{ fontSize: 12.5, color: /اتنشر|اتحذف|اتخفي/.test(examNote) ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote}</div>}
 
-      <Grading me={me} exams={exams} />
+      <Grading key={'grading-' + dataVersion} me={me} exams={exams} />
 
-      <Reports exams={exams} />
+      <Reports key={'reports-' + dataVersion} exams={exams} />
     </Shell>
   );
 }
