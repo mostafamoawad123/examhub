@@ -250,6 +250,10 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subName, setSubName] = useState('');
   const [classSubjectId, setClassSubjectId] = useState('');
+  const [editClass, setEditClass] = useState<{ id: string; name: string } | null>(null);
+  const [confirmClass, setConfirmClass] = useState<string | null>(null);
+  const [confirmExam, setConfirmExam] = useState<string | null>(null);
+  const [examNote, setExamNote] = useState('');
 
   useEffect(() => { void refresh(); }, []);
 
@@ -283,7 +287,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
 
   async function createClass(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) { setError('اكتب اسم الفصل الأول.'); return; }
     setBusy(true); setError('');
     const { error } = await supabase.rpc('teacher_create_classroom', {
       p_name: name.trim(), p_subject_id: classSubjectId || null, p_grade_level_id: stageId || null, p_academic_year: '2026/2027',
@@ -291,6 +295,40 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     if (error) setError('الفصل ماتعملش. جرّب تاني.');
     else { setName(''); await refresh(); }
     setBusy(false);
+  }
+
+  async function renameClass(id: string, next: string) {
+    const clean = next.trim();
+    if (!clean) { setError('اسم الفصل مينفعش يبقى فاضي.'); return; }
+    setError('');
+    const { error: upErr } = await supabase.from('classrooms').update({ name: clean }).eq('id', id).eq('teacher_id', me.id);
+    if (upErr) { setError('الاسم ماتغيرش. جرّب تاني.'); return; }
+    setEditClass(null); await refresh();
+  }
+
+  async function removeClass(id: string) {
+    setError('');
+    const { error: linkErr } = await supabase.from('classroom_students').delete().eq('classroom_id', id);
+    if (linkErr) { setError('الفصل ماحذفش: فيه طلاب مرتبطين بيه.'); return; }
+    const { error: delErr } = await supabase.from('classrooms').delete().eq('id', id).eq('teacher_id', me.id);
+    if (delErr) { setError('الفصل ماحذفش. جرّب تاني.'); return; }
+    setConfirmClass(null); await refresh();
+  }
+
+  async function publishExam(id: string) {
+    setExamNote('');
+    const { error: pErr } = await supabase.from('exams').update({ status: 'published' }).eq('id', id).eq('teacher_id', me.id);
+    setExamNote(pErr ? 'الامتحان ماتنشرش. جرّب تاني.' : 'الامتحان اتنشر.');
+    await refresh();
+  }
+
+  async function removeExam(id: string) {
+    setExamNote('');
+    const { error: qErr } = await supabase.from('exam_questions').delete().eq('exam_id', id);
+    if (qErr) { setExamNote('الامتحان ماحذفش: فيه أسئلة أو تسليمات مرتبطة بيه.'); return; }
+    const { error: eErr } = await supabase.from('exams').delete().eq('id', id).eq('teacher_id', me.id);
+    setExamNote(eErr ? 'الامتحان ماحذفش: فيه تسليمات من الطلاب.' : 'الامتحان اتحذف.');
+    setConfirmExam(null); await refresh();
   }
 
   async function addStudent(classroomId: string, studentName: string, gradeLevelId: string | null) {
@@ -373,6 +411,26 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                     <span className="pill" style={{ background: '#eef3fe', color: '#2f6fed' }}>{stageName(c.grade_level_id)}</span>
                     <span style={{ marginInlineStart: 'auto', fontSize: 12.5, color: '#8a90a2' }}>{students.filter((x) => x.student_profiles?.[0]?.classroom_id === c.id).length} طالب</span>
                   </div>
+                  {editClass?.id === c.id ? (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                      <input className="field" style={{ flex: '1 1 160px' }} value={editClass.name}
+                        aria-label="اسم الفصل الجديد"
+                        onChange={(e) => setEditClass({ id: c.id, name: e.target.value })} />
+                      <button type="button" className="btn btn-primary" style={{ height: 38 }} onClick={() => void renameClass(c.id, editClass.name)}>حفظ الاسم</button>
+                      <button type="button" className="btn btn-ghost" style={{ height: 38 }} onClick={() => setEditClass(null)}>إلغاء</button>
+                    </div>
+                  ) : confirmClass === c.id ? (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12.5, color: '#a02b2b' }}>حذف الفصل؟ الطلاب هيفضلوا في حسابك من غير فصل.</span>
+                      <button type="button" className="btn btn-ghost" style={{ height: 34, color: '#a02b2b' }} onClick={() => void removeClass(c.id)}>احذف</button>
+                      <button type="button" className="btn btn-ghost" style={{ height: 34 }} onClick={() => setConfirmClass(null)}>إلغاء</button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                      <button type="button" className="btn btn-ghost" style={{ height: 34 }} onClick={() => setEditClass({ id: c.id, name: c.name })}>تعديل الاسم</button>
+                      <button type="button" className="btn btn-ghost" style={{ height: 34 }} onClick={() => setConfirmClass(c.id)}>حذف الفصل</button>
+                    </div>
+                  )}
                   <AddStudent onAdd={(n) => addStudent(c.id, n, c.grade_level_id)} />
                 </div>
               ))}
@@ -446,12 +504,28 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                   <span style={{ marginInlineStart: 'auto', fontSize: 12.5, color: '#5b6478' }}>
                     {x.exam_attempts?.[0]?.count ?? 0} تسليم{a ? ` · متوسط ${Math.round(a.sum / Math.max(a.n, 1))}%` : ''}
                   </span>
+                  {confirmExam === x.id ? (
+                    <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12.5, color: '#a02b2b' }}>حذف الامتحان؟</span>
+                      <button type="button" className="btn btn-ghost" style={{ height: 32, color: '#a02b2b' }} onClick={() => void removeExam(x.id)}>احذف</button>
+                      <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(null)}>إلغاء</button>
+                    </span>
+                  ) : (
+                    <span style={{ display: 'flex', gap: 6 }}>
+                      {x.status !== 'published' && x.status !== 'active' && (
+                        <button type="button" className="btn btn-primary" style={{ height: 32 }} onClick={() => void publishExam(x.id)}>نشر</button>
+                      )}
+                      <button type="button" className="btn btn-ghost" style={{ height: 32 }} onClick={() => setConfirmExam(x.id)}>حذف</button>
+                    </span>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </section>
+
+      {examNote && <div style={{ fontSize: 12.5, color: examNote.includes('اتنشر') || examNote.includes('اتحذف') ? '#1f8a55' : '#a02b2b', marginTop: 8 }}>{examNote}</div>}
 
       <Grading me={me} exams={exams} />
 
@@ -669,6 +743,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
           </div>
 
           <div style={{ overflowX: 'auto' }}>
+            <div className="table-scroll">
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
               <thead>
                 <tr style={{ color: '#5b6478', textAlign: 'right' }}>
@@ -695,6 +770,7 @@ function Reports({ exams }: { exams: ExamRow[] }) {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {byClass.size > 0 && (

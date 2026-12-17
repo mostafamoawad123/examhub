@@ -115,3 +115,13 @@ body {
   .doors { grid-template-columns: minmax(0, 1fr); }
   .door-card { min-height: 0; }
 }
+
+/* wide tables scroll inside their card instead of pushing the page sideways */
+.table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-scroll table { min-width: 520px; }
+.table-scroll td, .table-scroll th { white-space: nowrap; }
+.table-scroll td:first-child, .table-scroll th:first-child { white-space: normal; }
+@media (max-width: 420px) {
+  .table-scroll table { min-width: 460px; font-size: 12.5px; }
+  .table-scroll th, .table-scroll td { padding: 6px 6px !important; }
+}
