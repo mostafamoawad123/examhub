@@ -125,3 +125,84 @@ body {
   .table-scroll table { min-width: 460px; font-size: 12.5px; }
   .table-scroll th, .table-scroll td { padding: 6px 6px !important; }
 }
+
+/* ============================================================
+   Design system — one palette, applied everywhere.
+   Primary   #2563eb  main actions, links, active tab
+   Primary-d #1d4ed8  hover / pressed
+   Second.   #142b4a  sidebar, headings, brand
+   Accent    #f59e0b  waiting-on-teacher, highlights
+   Surface   #ffffff  cards, inputs
+   Bg        #f4f7fb  page background
+   Border    #dbe3ee  card + input borders
+   Text      #172b4d  body text
+   Muted     #5b6478  secondary text, labels
+   Success   #1f8a55   Warning #b45309   Error #c02b2b
+   ============================================================ */
+:root {
+  --c-primary: #2563eb;
+  --c-primary-dark: #1d4ed8;
+  --c-secondary: #142b4a;
+  --c-accent: #f59e0b;
+  --c-bg: #f4f7fb;
+  --c-surface: #ffffff;
+  --c-border: #dbe3ee;
+  --c-text: #172b4d;
+  --c-muted: #5b6478;
+  --c-success: #1f8a55;
+  --c-warning: #b45309;
+  --c-error: #c02b2b;
+  --c-focus: #bfd3fb;
+  --r-sm: 8px; --r-md: 10px; --r-lg: 14px;
+  --space-1: 6px; --space-2: 10px; --space-3: 14px; --space-4: 20px;
+}
+
+body { background: var(--c-bg); color: var(--c-text); }
+
+/* Buttons */
+.btn { border-radius: var(--r-md); font-weight: 600; transition: background .15s ease, box-shadow .15s ease, transform .05s ease; }
+.btn-primary { background: var(--c-primary); color: #fff; box-shadow: 0 1px 2px rgba(23,43,77,.12); }
+.btn-primary:hover { background: var(--c-primary-dark); }
+.btn-primary:active { transform: translateY(1px); }
+.btn-ghost { background: var(--c-surface); color: var(--c-secondary); border: 1px solid var(--c-border); }
+.btn-ghost:hover { background: #eef3fe; border-color: #c9d8f5; color: var(--c-primary-dark); }
+.btn:focus-visible, .btn-ghost:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.btn:disabled, .btn[disabled] { background: #c8d3e3; color: #fff; cursor: not-allowed; box-shadow: none; }
+.btn-ghost:disabled { background: #f2f5fa; color: var(--c-muted); border-color: var(--c-border); }
+
+/* Form controls: one style everywhere */
+.field, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="datetime-local"], select, textarea {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 14px;
+  min-height: 42px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+textarea { min-height: 96px; padding: 10px 12px; line-height: 1.7; }
+.field:hover, select:hover, textarea:hover { border-color: #c6d3e6; }
+.field:focus, input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 3px var(--c-focus);
+}
+.field::placeholder, input::placeholder, textarea::placeholder { color: #98a3b8; }
+.field:disabled, input:disabled, select:disabled, textarea:disabled { background: #f2f5fa; color: var(--c-muted); cursor: not-allowed; }
+input[aria-invalid="true"], .field.is-error { border-color: var(--c-error); box-shadow: 0 0 0 3px #fbdada; }
+
+/* Labels and required marks */
+.label, label { color: var(--c-muted); font-size: 12.5px; font-weight: 600; letter-spacing: .1px; }
+.label { margin-bottom: var(--space-1); }
+label .req, label span[aria-hidden="true"] { color: var(--c-error); }
+
+/* Cards */
+.card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-lg); box-shadow: 0 1px 2px rgba(23,43,77,.04); }
+h1, h2, h3 { color: var(--c-secondary); }
+
+/* Pills / status */
+.pill { border-radius: 999px; font-weight: 600; }
+
+/* Inline messages */
+.form-error, .error-text { color: var(--c-error); font-size: 13px; line-height: 1.8; }
