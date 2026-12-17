@@ -387,6 +387,18 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     // Every step is checked: a silent failure part-way through would leave the
     // student half-deleted while the screen said it worked.
     const stop = (step: string) => `الطالب ماتحذفش كله. وقفت عند: ${step}. راجع بياناته قبل ما تعيد المحاولة.`;
+    // Preflight: try the account row first. If the server will not delete it, stop
+    // before touching the student's history, so a refusal leaves nothing half-deleted.
+    const pre = await supabase.from('users').delete().eq('id', id).eq('role', 'student').select('id');
+    if (pre.error) {
+      const code = (pre.error as { code?: string }).code;
+      if (code !== '23503') return 'الطالب ماتحذفش: ' + pre.error.message;
+    } else if (((pre.data as { id: string }[]) ?? []).length === 0) {
+      return 'الطالب ماتحذفش. مفيش صلاحية على السيرفر تحذف حسابات الطلاب، فممسحتش أي حاجة من بياناته.';
+    } else {
+      await refresh();
+      return 'الطالب اتحذف هو ونتائجه.';
+    }
     const at = await supabase.from('exam_attempts').select('id').eq('student_id', id);
     if (at.error) return stop('قراءة تسليمات الطالب');
     const ids = ((at.data as { id: string }[]) ?? []).map((r) => r.id);
