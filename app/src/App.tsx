@@ -277,6 +277,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
   const [avg, setAvg] = useState<Record<string, { n: number; sum: number }>>({});
   const [grants, setGrants] = useState<Record<string, number>>({});
   const [grantsKnown, setGrantsKnown] = useState(true);
+  const [heldCount, setHeldCount] = useState<Record<string, number>>({});
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subName, setSubName] = useState('');
   const [classSubjectId, setClassSubjectId] = useState('');
@@ -299,7 +300,7 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
       supabase.from('users').select('id, name').eq('role', 'student').order('created_at', { ascending: false }),
       supabase.from('student_profiles').select('user_id, student_code, classroom_id'),
       supabase.from('exams').select('id, title, status, duration_minutes, total_marks, starts_at, ends_at, results_release, exam_questions(count), exam_attempts(count)').eq('teacher_id', me.id).order('created_at', { ascending: false }),
-      supabase.from('exam_results').select('exam_id, percentage').eq('teacher_id', me.id),
+      supabase.from('exam_results').select('exam_id, percentage, is_visible').eq('teacher_id', me.id),
       supabase.from('subjects').select('id, name, grade_level_id').order('name'),
     ]);
     const examIds = ((ex.data as { id: string }[]) ?? []).map((r) => r.id);
@@ -315,11 +316,14 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
     setSubjects((sb.data as Subject[]) ?? []);
     setExams((ex.data as unknown as ExamRow[]) ?? []);
     const agg: Record<string, { n: number; sum: number }> = {};
-    for (const r of (res.data as { exam_id: string; percentage: number | null }[]) ?? []) {
+    const held: Record<string, number> = {};
+    for (const r of (res.data as { exam_id: string; percentage: number | null; is_visible: boolean | null }[]) ?? []) {
       const cur = agg[r.exam_id] ?? { n: 0, sum: 0 };
       agg[r.exam_id] = { n: cur.n + 1, sum: cur.sum + Number(r.percentage ?? 0) };
+      if (r.is_visible !== true) held[r.exam_id] = (held[r.exam_id] ?? 0) + 1;
     }
     setAvg(agg);
+    setHeldCount(held);
     setStages((s.data as Stage[]) ?? []);
     setClasses((c.data as Classroom[]) ?? []);
     const pmap = new Map<string, { student_code: string; classroom_id: string | null }>();
@@ -725,16 +729,21 @@ function Teacher({ me, onOut }: { me: Me; onOut: () => void }) {
                       className="pill" style={{ cursor: 'pointer', border: '1px solid ' + (x.results_release !== 'immediate' ? '#f0cf8a' : '#d3dfec'), background: x.results_release !== 'immediate' ? '#fef7e6' : '#fff', color: x.results_release !== 'immediate' ? '#b45309' : '#5b6478', padding: '5px 10px' }}>
                       تظهر لما أفتحها
                     </button>
-                    {x.results_release !== 'immediate' && (
-                      <>
-                        <button type="button" className="btn btn-primary" style={{ height: 30, fontSize: 12.5 }} disabled={(x.exam_attempts?.[0]?.count ?? 0) === 0} onClick={() => void releaseResults(x.id)}>
-                          افتح النتايج{x.exam_attempts?.[0]?.count ? ` (${x.exam_attempts?.[0]?.count})` : ''}
-                        </button>
-                        {(x.exam_attempts?.[0]?.count ?? 0) > 0 && (
-                          <span style={{ fontSize: 12, color: '#b45309' }}>الطلاب مش شايفين نتايجهم لسه.</span>
-                        )}
-                      </>
-                    )}
+                    {x.results_release !== 'immediate' && (() => {
+                      const waiting = heldCount[x.id] ?? 0;
+                      return (
+                        <>
+                          <button type="button" className="btn btn-primary" style={{ height: 30, fontSize: 12.5 }} disabled={waiting === 0} onClick={() => void releaseResults(x.id)}>
+                            افتح النتايج{waiting > 0 ? ` (${waiting})` : ''}
+                          </button>
+                          {waiting > 0 ? (
+                            <span style={{ fontSize: 12, color: '#b45309' }}>{waiting} نتيجة مستنية تفتح — الطلاب مش شايفينها لسه.</span>
+                          ) : (
+                            <span style={{ fontSize: 12, color: '#1f8a55' }}>كل النتايج اللي اتسلّمت مفتوحة.</span>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               );
