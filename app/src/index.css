@@ -249,3 +249,13 @@ h1, h2, h3 { color: var(--c-secondary); }
 .back-pill:active { transform: translateY(1px); }
 .back-pill-light { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .38); color: #eaf2ff; }
 .back-pill-light:hover { background: rgba(255, 255, 255, .2); border-color: #fff; color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+
+/* wide screens: use the whole width on the landing page */
+@media (min-width: 1100px) {
+  .door-panel { padding: 48px 52px; }
+  .door-main { padding: 44px 52px; }
+  .doors { gap: 18px; }
+  .door-card { min-height: 226px; padding: 26px; border-radius: 18px; }
+  .landing-logo { padding: 34px 16px 24px; }
+  .landing-logo-frame { width: 148px; height: 148px; }
+}

@@ -50,7 +50,7 @@ export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void
       <aside className="door-panel">
         <Brand small light />
         <div style={{ margin: 'auto 0' }}>
-          <h1 style={{ color: '#fff', fontSize: 27, lineHeight: 1.5, margin: 0, fontWeight: 800 }}>
+          <h1 style={{ color: '#fff', fontSize: 'clamp(27px, 2.1vw, 40px)', lineHeight: 1.5, margin: 0, fontWeight: 800 }}>
             امتحن بسهولة، وصحّح بسرعة.
           </h1>
           <p style={{ color: '#a9c2e4', fontSize: 14.5, lineHeight: 1.9, marginTop: 12 }}>
@@ -68,8 +68,8 @@ export function Landing({ onPick }: { onPick: (d: 'student' | 'teacher') => void
       </aside>
 
       <main className="door-main">
-        <div style={{ width: '100%', maxWidth: 520 }}>
-          <h2 style={{ fontSize: 24, fontWeight: 800, color: NAVY, margin: 0 }}>أهلاً بيك في سنتر التميز</h2>
+        <div style={{ width: '100%', maxWidth: 720 }}>
+          <h2 style={{ fontSize: 'clamp(24px, 1.7vw, 32px)', fontWeight: 800, color: NAVY, margin: 0 }}>أهلاً بيك في سنتر التميز</h2>
           <p style={{ color: MUTED, fontSize: 14, marginTop: 8, marginBottom: 22 }}>اختار بابك للدخول.</p>
           <div className="doors">
             {([
